@@ -1,0 +1,21 @@
+services:
+  - type: web
+    name: app-gasto-api
+    runtime: node
+    plan: free
+    buildCommand: pnpm install --frozen-lockfile && pnpm --filter @app-gasto/shared build && pnpm --filter @app-gasto/api build && pnpm --filter @app-gasto/api db:deploy
+    startCommand: pnpm --filter @app-gasto/api start
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: DATABASE_URL
+        sync: false
+      - key: DIRECT_URL
+        sync: false
+      - key: JWT_SECRET
+        generateValue: true
+      - key: JWT_REFRESH_SECRET
+        generateValue: true
+      - key: CORS_ORIGIN
+        sync: false

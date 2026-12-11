@@ -1,0 +1,238 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+model User {
+  id                String         @id @default(uuid()) @db.Uuid
+  email             String         @unique
+  passwordHash      String         @map("password_hash")
+  fullName          String         @map("full_name")
+  primaryCurrency   String         @default("USD") @map("primary_currency")
+  secondaryCurrency String         @default("VES") @map("secondary_currency")
+  createdAt         DateTime       @default(now()) @map("created_at")
+  updatedAt         DateTime       @updatedAt @map("updated_at")
+
+  refreshTokens     RefreshToken[]
+  accounts          Account[]
+  cards             Card[]
+  categories        Category[]
+  transactions      Transaction[]
+  debts             Debt[]
+  exchangeRates     ExchangeRate[]
+  recurringItems    RecurringItem[]
+
+  @@map("users")
+}
+
+model RefreshToken {
+  id         String    @id @default(uuid()) @db.Uuid
+  userId     String    @map("user_id") @db.Uuid
+  tokenHash  String    @unique @map("token_hash")
+  deviceInfo String?   @map("device_info")
+  expiresAt  DateTime  @map("expires_at")
+  revokedAt  DateTime? @map("revoked_at")
+  createdAt  DateTime  @default(now()) @map("created_at")
+
+  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("refresh_tokens")
+}
+
+model ExchangeRate {
+  id            String   @id @db.Uuid
+  userId        String   @map("user_id") @db.Uuid
+  baseCurrency  String   @map("base_currency")
+  quoteCurrency String   @map("quote_currency")
+  rate          Decimal  @db.Decimal(18, 6)
+  source        String   @default("MANUAL")
+  effectiveAt   DateTime @map("effective_at")
+  createdAt     DateTime @default(now()) @map("created_at")
+
+  user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, effectiveAt(sort: Desc)])
+  @@map("exchange_rates")
+}
+
+model Account {
+  id             String    @id @db.Uuid
+  userId         String    @map("user_id") @db.Uuid
+  name           String
+  institution    String
+  accountType    String    @map("account_type")
+  currency       String
+  initialBalance Decimal   @default(0) @map("initial_balance") @db.Decimal(18, 4)
+  color          String    @default("#3B82F6")
+  icon           String    @default("wallet")
+  isArchived     Boolean   @default(false) @map("is_archived")
+  createdAt      DateTime  @map("created_at")
+  updatedAt      DateTime  @map("updated_at")
+  deletedAt      DateTime? @map("deleted_at")
+
+  user                 User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  cards                Card[]
+  outgoingTransactions Transaction[] @relation("AccountOrigin")
+  incomingTransactions Transaction[] @relation("AccountDestination")
+  recurringItems       RecurringItem[]
+
+  @@index([userId, updatedAt])
+  @@map("accounts")
+}
+
+model Card {
+  id              String    @id @db.Uuid
+  userId          String    @map("user_id") @db.Uuid
+  accountId       String?   @map("account_id") @db.Uuid
+  alias           String
+  cardType        String    @map("card_type")
+  brand           String    @default("VISA")
+  lastFour        String    @map("last_four") @db.VarChar(4)
+  currency        String
+  creditLimit     Decimal?  @map("credit_limit") @db.Decimal(18, 4)
+  billingDay      Int?      @map("billing_day")
+  dueDay          Int?      @map("due_day")
+  expiryMonthYear String?   @map("expiry_month_year") @db.VarChar(7)
+  color           String    @default("#1E293B")
+  isActive        Boolean   @default(true) @map("is_active")
+  createdAt       DateTime  @map("created_at")
+  updatedAt       DateTime  @map("updated_at")
+  deletedAt       DateTime? @map("deleted_at")
+
+  user            User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  account         Account?      @relation(fields: [accountId], references: [id], onDelete: SetNull)
+  transactions    Transaction[]
+  recurringItems  RecurringItem[]
+
+  @@index([userId, updatedAt])
+  @@map("cards")
+}
+
+model Category {
+  id        String    @id @db.Uuid
+  userId    String    @map("user_id") @db.Uuid
+  name      String
+  type      String
+  icon      String    @default("tag")
+  color     String    @default("#64748B")
+  isDefault Boolean   @default(false) @map("is_default")
+  createdAt DateTime  @map("created_at")
+  updatedAt DateTime  @map("updated_at")
+  deletedAt DateTime? @map("deleted_at")
+
+  user         User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  transactions Transaction[]
+  recurringItems RecurringItem[]
+
+  @@index([userId, updatedAt])
+  @@map("categories")
+}
+
+model Transaction {
+  id                   String    @id @db.Uuid
+  userId               String    @map("user_id") @db.Uuid
+  accountId            String    @map("account_id") @db.Uuid
+  destinationAccountId String?   @map("destination_account_id") @db.Uuid
+  cardId               String?   @map("card_id") @db.Uuid
+  categoryId           String?   @map("category_id") @db.Uuid
+  type                 String
+  amount               Decimal   @db.Decimal(18, 4)
+  currency             String
+  destinationAmount    Decimal?  @map("destination_amount") @db.Decimal(18, 4)
+  destinationCurrency  String?   @map("destination_currency")
+  exchangeRate         Decimal?  @map("exchange_rate") @db.Decimal(18, 6)
+  feeAmount            Decimal   @default(0) @map("fee_amount") @db.Decimal(18, 4)
+  description          String
+  notes                String?
+  transactionDate      DateTime  @map("transaction_date")
+  createdAt            DateTime  @map("created_at")
+  updatedAt            DateTime  @map("updated_at")
+  deletedAt            DateTime? @map("deleted_at")
+
+  user               User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  account            Account       @relation("AccountOrigin", fields: [accountId], references: [id], onDelete: Cascade)
+  destinationAccount Account?      @relation("AccountDestination", fields: [destinationAccountId], references: [id], onDelete: SetNull)
+  card               Card?         @relation(fields: [cardId], references: [id], onDelete: SetNull)
+  category           Category?     @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  debtPayment        DebtPayment?
+
+  @@index([userId, updatedAt])
+  @@index([userId, transactionDate(sort: Desc)])
+  @@map("transactions")
+}
+
+model Debt {
+  id          String    @id @db.Uuid
+  userId      String    @map("user_id") @db.Uuid
+  direction   String
+  personName  String    @map("person_name")
+  description String
+  totalAmount Decimal   @map("total_amount") @db.Decimal(18, 4)
+  currency    String
+  status      String    @default("OPEN")
+  startDate   DateTime  @map("start_date")
+  dueDate     DateTime? @map("due_date")
+  createdAt   DateTime  @map("created_at")
+  updatedAt   DateTime  @map("updated_at")
+  deletedAt   DateTime? @map("deleted_at")
+
+  user        User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  payments    DebtPayment[]
+
+  @@index([userId, updatedAt])
+  @@map("debts")
+}
+
+model DebtPayment {
+  id            String    @id @db.Uuid
+  debtId        String    @map("debt_id") @db.Uuid
+  transactionId String?   @unique @map("transaction_id") @db.Uuid
+  amount        Decimal   @db.Decimal(18, 4)
+  exchangeRate  Decimal?  @map("exchange_rate") @db.Decimal(18, 6)
+  paymentDate   DateTime  @map("payment_date")
+  notes         String?
+  createdAt     DateTime  @map("created_at")
+  updatedAt     DateTime  @map("updated_at")
+  deletedAt     DateTime? @map("deleted_at")
+
+  debt          Debt         @relation(fields: [debtId], references: [id], onDelete: Cascade)
+  transaction   Transaction? @relation(fields: [transactionId], references: [id], onDelete: SetNull)
+
+  @@index([debtId, updatedAt])
+  @@map("debt_payments")
+}
+
+model RecurringItem {
+  id          String    @id @db.Uuid
+  userId      String    @map("user_id") @db.Uuid
+  accountId   String?   @map("account_id") @db.Uuid
+  cardId      String?   @map("card_id") @db.Uuid
+  categoryId  String?   @map("category_id") @db.Uuid
+  type        String
+  title       String
+  amount      Decimal   @db.Decimal(18, 4)
+  currency    String
+  frequency   String    @default("MONTHLY")
+  nextDueDate DateTime  @map("next_due_date")
+  lastPaidAt  DateTime? @map("last_paid_at")
+  notes       String?
+  isActive    Boolean   @default(true) @map("is_active")
+  createdAt   DateTime  @map("created_at")
+  updatedAt   DateTime  @map("updated_at")
+  deletedAt   DateTime? @map("deleted_at")
+
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  account     Account?  @relation(fields: [accountId], references: [id], onDelete: SetNull)
+  card        Card?     @relation(fields: [cardId], references: [id], onDelete: SetNull)
+  category    Category? @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+
+  @@index([userId, updatedAt])
+  @@index([userId, nextDueDate])
+  @@map("recurring_items")
+}

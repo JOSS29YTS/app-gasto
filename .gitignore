@@ -1,0 +1,40 @@
+# Dependencies
+node_modules/
+.pnpm-store/
+
+# Build outputs
+dist/
+build/
+.turbo/
+*.tsbuildinfo
+
+# Env & Secrets (nunca subir claves ni archivos .env reales)
+.env
+**/.env
+.env.*
+**/.env.*
+!.env.example
+!**/.env.example
+*.pem
+*.key
+credentials.json
+
+# Agent skills locales
+.agents/
+
+# Prisma local SQLite
+apps/api/prisma/*.db
+apps/api/prisma/*.db-journal
+
+# Capacitor / Native
+apps/web/android/app/build/
+apps/web/android/.gradle/
+apps/web/ios/App/Pods/
+apps/web/src-tauri/target/
+
+# OS & Editors
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+*.log
