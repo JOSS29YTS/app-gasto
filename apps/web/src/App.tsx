@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect } from 'react';
+import { lazy, Suspense, useEffect, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { Cloud, CloudOff, LogOut, RefreshCw, Wallet } from 'lucide-react';
 import { db, clearLocalUserData, seedDefaultCategoriesIfNeeded } from './db/database';
@@ -9,6 +9,7 @@ import { PageTransition } from './components/MotionPrimitives';
 import { BottomDock } from './components/BottomDock';
 import { RateSelector } from './components/RateSelector';
 import { AuthView } from './features/auth/AuthView';
+import { LandingView } from './features/landing/LandingView';
 import { DashboardView } from './features/dashboard/DashboardView';
 import { QuickTransactionModal } from './features/transactions/QuickTransactionModal';
 
@@ -41,6 +42,8 @@ export function App() {
   const activeTab = useAppStore((s) => s.activeTab);
   const syncStatus = useAppStore((s) => s.syncStatus);
   const logout = useAppStore((s) => s.logout);
+  const enterLocalMode = useAppStore((s) => s.enterLocalMode);
+  const [guestScreen, setGuestScreen] = useState<'landing' | 'login' | 'register'>('landing');
 
   const pendingSyncCount = useLiveQuery(() => db.syncOutbox.count(), [], 0);
 
@@ -63,7 +66,18 @@ export function App() {
   }, [mode]);
 
   if (mode === 'guest') {
-    return <AuthView />;
+    if (guestScreen === 'landing') {
+      return (
+        <LandingView
+          onOpenAuth={(screen) => setGuestScreen(screen)}
+          onStartOffline={async () => {
+            await seedDefaultCategoriesIfNeeded();
+            enterLocalMode('Cuenta local');
+          }}
+        />
+      );
+    }
+    return <AuthView initialMode={guestScreen} onBack={() => setGuestScreen('landing')} />;
   }
 
   async function handleLogout() {
@@ -73,6 +87,7 @@ export function App() {
     if (mode === 'cloud') {
       await clearLocalUserData();
     }
+    setGuestScreen('landing');
     logout();
   }
 

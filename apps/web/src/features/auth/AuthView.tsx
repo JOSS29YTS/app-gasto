@@ -21,8 +21,13 @@ import { EASE_EXACT } from '../../components/MotionPrimitives';
 
 type AuthMode = 'login' | 'register' | 'forgot-request' | 'forgot-verify';
 
-export function AuthView() {
-  const [authMode, setAuthMode] = useState<AuthMode>('login');
+interface AuthViewProps {
+  initialMode?: 'login' | 'register';
+  onBack?: () => void;
+}
+
+export function AuthView({ initialMode = 'login', onBack }: AuthViewProps = {}) {
+  const [authMode, setAuthMode] = useState<AuthMode>(initialMode);
   const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -187,6 +192,16 @@ export function AuthView() {
           className="w-full max-w-sm space-y-6"
         >
           <div className="space-y-1.5">
+            {onBack && (
+              <button
+                type="button"
+                onClick={onBack}
+                className="inline-flex items-center gap-1.5 text-xs text-[#6C717C] hover:text-[#F4F4F5] transition-colors mb-3"
+              >
+                <ArrowLeft className="h-3.5 w-3.5" strokeWidth={1.5} />
+                Volver al inicio
+              </button>
+            )}
             <div className="flex items-center gap-2 lg:hidden mb-4">
               <div className="h-8 w-8 rounded-lg bg-[#1E2024] border hairline flex items-center justify-center text-[#2DD4BF]">
                 <Wallet className="h-4 w-4" strokeWidth={1.5} />
