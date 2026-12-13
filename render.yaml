@@ -3,7 +3,7 @@ services:
     name: app-gasto-api
     runtime: node
     plan: free
-    buildCommand: pnpm install --frozen-lockfile && pnpm --filter @app-gasto/shared build && pnpm --filter @app-gasto/api build && pnpm --filter @app-gasto/api db:deploy
+    buildCommand: pnpm install --frozen-lockfile --prod=false && pnpm --filter @app-gasto/shared build && pnpm --filter @app-gasto/api build && pnpm --filter @app-gasto/api db:deploy
     startCommand: pnpm --filter @app-gasto/api start
     healthCheckPath: /health
     envVars:
@@ -18,4 +18,8 @@ services:
       - key: JWT_REFRESH_SECRET
         generateValue: true
       - key: CORS_ORIGIN
+        sync: false
+      - key: SMTP_USER
+        sync: false
+      - key: SMTP_PASS
         sync: false
