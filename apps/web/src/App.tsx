@@ -1,12 +1,13 @@
 import { lazy, Suspense, useEffect, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { Cloud, CloudOff, LogOut, RefreshCw, Wallet } from 'lucide-react';
+import { Cloud, CloudOff, Download, LogOut, RefreshCw, Wallet } from 'lucide-react';
 import { db, clearLocalUserData, seedDefaultCategoriesIfNeeded } from './db/database';
 import { syncNow } from './db/syncEngine';
 import { authApi } from './lib/api';
 import { useAppStore } from './store/useAppStore';
 import { PageTransition } from './components/MotionPrimitives';
 import { BottomDock } from './components/BottomDock';
+import { BackupModal } from './components/BackupModal';
 import { RateSelector } from './components/RateSelector';
 import { AuthView } from './features/auth/AuthView';
 import { LandingView } from './features/landing/LandingView';
@@ -44,6 +45,7 @@ export function App() {
   const logout = useAppStore((s) => s.logout);
   const enterLocalMode = useAppStore((s) => s.enterLocalMode);
   const [guestScreen, setGuestScreen] = useState<'landing' | 'login' | 'register'>('landing');
+  const [backupOpen, setBackupOpen] = useState(false);
 
   const pendingSyncCount = useLiveQuery(() => db.syncOutbox.count(), [], 0);
 
@@ -146,6 +148,16 @@ export function App() {
 
             <button
               type="button"
+              onClick={() => setBackupOpen(true)}
+              className="rounded-[10px] border hairline bg-[#17181B] hover:bg-[#1E2024] p-2 text-[#A1A6B0] hover:text-[#F4F4F5] transition-colors"
+              title="Respaldo de datos (Exportar / Importar)"
+              aria-label="Respaldo de datos"
+            >
+              <Download className="h-3.5 w-3.5" strokeWidth={1.5} />
+            </button>
+
+            <button
+              type="button"
               onClick={handleLogout}
               className="rounded-[10px] border hairline bg-[#17181B] hover:bg-[#1E2024] p-2 text-[#A1A6B0] hover:text-[#F4F4F5] transition-colors"
               title="Cerrar sesión"
@@ -182,6 +194,7 @@ export function App() {
 
       {/* Modal global de nuevo movimiento */}
       <QuickTransactionModal />
+      <BackupModal open={backupOpen} onClose={() => setBackupOpen(false)} />
     </div>
   );
 }
