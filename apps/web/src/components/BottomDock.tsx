@@ -2,7 +2,6 @@ import { useEffect } from 'react';
 import { LayoutGroup, motion } from 'framer-motion';
 import {
   ArrowLeftRight,
-  CreditCard,
   HandCoins,
   Landmark,
   LayoutDashboard,
@@ -20,15 +19,15 @@ const DOCK_ITEMS: {
 }[] = [
   { id: 'dashboard', label: 'Inicio', mobileLabel: 'Inicio', shortcut: '1', icon: LayoutDashboard },
   { id: 'accounts', label: 'Cuentas', mobileLabel: 'Cuentas', shortcut: '2', icon: Landmark },
-  { id: 'cards', label: 'Tarjetas', mobileLabel: 'Tarjetas', shortcut: '3', icon: CreditCard },
+  // Pestaña Tarjetas oculta temporalmente (CardsView sigue intacta en App.tsx para reactivarla después)
   {
     id: 'transactions',
     label: 'Movimientos',
     mobileLabel: 'Mov.',
-    shortcut: '4',
+    shortcut: '3',
     icon: ArrowLeftRight,
   },
-  { id: 'debts', label: 'Deudas', mobileLabel: 'Deudas', shortcut: '5', icon: HandCoins },
+  { id: 'debts', label: 'Deudas', mobileLabel: 'Deudas', shortcut: '4', icon: HandCoins },
 ];
 
 export function BottomDock() {

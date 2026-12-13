@@ -11,6 +11,7 @@ import { db } from '../../db/database';
 import { deleteCard, saveCard } from '../../db/repository';
 import { syncNow } from '../../db/syncEngine';
 import { ModalShell } from '../../components/MotionPrimitives';
+import { ConfirmModal } from '../../components/ConfirmModal';
 
 const CARD_FINISHES = [
   { name: 'Obsidiana', hex: '#1E2024' },
@@ -28,6 +29,7 @@ const CARD_TYPE_LABELS = {
 } as const;
 
 export function CardsView() {
+  const [deletingId, setDeletingId] = useState<string | null>(null);
   const [showModal, setShowModal] = useState(false);
   const [alias, setAlias] = useState('');
   const [accountId, setAccountId] = useState('');
@@ -80,9 +82,14 @@ export function CardsView() {
     void syncNow();
   }
 
-  async function handleDelete(id: string) {
-    if (!confirm('¿Eliminar esta tarjeta?')) return;
-    await deleteCard(id);
+  function handleDelete(id: string) {
+    setDeletingId(id);
+  }
+
+  async function confirmDelete() {
+    if (!deletingId) return;
+    await deleteCard(deletingId);
+    setDeletingId(null);
     void syncNow();
   }
 
@@ -381,6 +388,15 @@ export function CardsView() {
           </button>
         </form>
       </ModalShell>
+
+      <ConfirmModal
+        open={Boolean(deletingId)}
+        title="¿Eliminar esta tarjeta?"
+        description="La tarjeta dejará de mostrarse en tu panel y el cambio se sincronizará con tus dispositivos."
+        confirmLabel="Eliminar tarjeta"
+        onConfirm={confirmDelete}
+        onCancel={() => setDeletingId(null)}
+      />
     </div>
   );
 }

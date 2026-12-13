@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { motion } from 'framer-motion';
 import {
@@ -6,21 +6,33 @@ import {
   ArrowLeftRight,
   ArrowUpRight,
   CreditCard,
+  Pencil,
   Plus,
   Trash2,
 } from 'lucide-react';
-import { formatCurrency } from '@app-gasto/shared';
+import { convertCurrency, formatCurrency } from '@app-gasto/shared';
 import { db } from '../../db/database';
 import { deleteTransaction } from '../../db/repository';
 import { syncNow } from '../../db/syncEngine';
 import { useAppStore } from '../../store/useAppStore';
 import { EASE_EXACT } from '../../components/MotionPrimitives';
+import { ConfirmModal } from '../../components/ConfirmModal';
+import { PaginationBar } from '../../components/PaginationBar';
 import { RecurringPanel } from './RecurringPanel';
+
+const TX_PAGE_SIZE = 10;
 
 export function TransactionsView() {
   const setQuickTxOpen = useAppStore((s) => s.setQuickTxOpen);
+  const openEditTx = useAppStore((s) => s.openEditTx);
+  const usdToVesRate = useAppStore((s) => s.usdToVesRate);
+  const accountFilter = useAppStore((s) => s.txAccountFilter);
+  const setAccountFilter = useAppStore((s) => s.setTxAccountFilter);
   const [section, setSection] = useState<'HISTORY' | 'RECURRING'>('HISTORY');
   const [filter, setFilter] = useState<'ALL' | 'EXPENSE' | 'INCOME' | 'TRANSFER'>('ALL');
+  const [categoryFilter, setCategoryFilter] = useState<string>('ALL');
+  const [page, setPage] = useState(1);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
 
   const accounts = useLiveQuery(
     () => db.accounts.filter((a) => !a.deletedAt && !a.isArchived).toArray(),
@@ -48,13 +60,78 @@ export function TransactionsView() {
   const categoryMap = new Map(categories.map((c) => [c.id, c]));
   const cardMap = new Map(cards.map((c) => [c.id, c]));
 
-  const filteredTx = transactions
-    .filter((t) => (filter === 'ALL' ? true : t.type === filter))
-    .sort((a, b) => b.transactionDate.localeCompare(a.transactionDate));
+  const selectedAccount = accountFilter !== 'ALL' ? accountMap.get(accountFilter) : undefined;
+  const activeAccountFilter = selectedAccount ? accountFilter : 'ALL';
+  const selectedCategory =
+    categoryFilter !== 'ALL' && categoryFilter !== 'NONE'
+      ? categoryMap.get(categoryFilter)
+      : undefined;
+  const activeCategoryFilter =
+    categoryFilter === 'NONE' || selectedCategory ? categoryFilter : 'ALL';
 
-  async function handleDelete(id: string) {
-    if (!confirm('¿Eliminar este movimiento?')) return;
-    await deleteTransaction(id);
+  const accountScopedTx =
+    activeAccountFilter === 'ALL'
+      ? transactions
+      : transactions.filter(
+          (t) =>
+            t.accountId === activeAccountFilter || t.destinationAccountId === activeAccountFilter
+        );
+
+  const scopedTx =
+    activeCategoryFilter === 'ALL'
+      ? accountScopedTx
+      : activeCategoryFilter === 'NONE'
+        ? accountScopedTx.filter((t) => !t.categoryId)
+        : accountScopedTx.filter((t) => t.categoryId === activeCategoryFilter);
+
+  const filteredTx = scopedTx
+    .filter((t) => (filter === 'ALL' ? true : t.type === filter))
+    .sort(
+      (a, b) =>
+        b.transactionDate.localeCompare(a.transactionDate) ||
+        b.createdAt.localeCompare(a.createdAt)
+    );
+
+  const summaryCurrency = selectedAccount ? selectedAccount.currency : 'USD';
+  const totalSpent = scopedTx
+    .filter((t) => t.type === 'EXPENSE')
+    .reduce((sum, t) => {
+      const gross = t.amount + (t.feeAmount ?? 0);
+      if (selectedAccount) return sum + gross;
+      return sum + convertCurrency(gross, t.currency, 'USD', t.exchangeRate ?? usdToVesRate);
+    }, 0);
+
+  const totalIncome = scopedTx
+    .filter((t) => t.type === 'INCOME')
+    .reduce((sum, t) => {
+      if (selectedAccount) return sum + t.amount;
+      return sum + convertCurrency(t.amount, t.currency, 'USD', t.exchangeRate ?? usdToVesRate);
+    }, 0);
+
+  const netSummary = totalIncome - totalSpent;
+  const hasExtraFilter = activeAccountFilter !== 'ALL' || activeCategoryFilter !== 'ALL';
+
+  useEffect(() => {
+    setPage(1);
+  }, [filter, activeAccountFilter, activeCategoryFilter]);
+
+  const totalPages = Math.max(1, Math.ceil(filteredTx.length / TX_PAGE_SIZE));
+  const safePage = Math.min(page, totalPages);
+  const paginatedTx = filteredTx.slice((safePage - 1) * TX_PAGE_SIZE, safePage * TX_PAGE_SIZE);
+  const sortedCategories = categories
+    .filter((c) =>
+      filter === 'EXPENSE' ? c.type === 'EXPENSE' : filter === 'INCOME' ? c.type === 'INCOME' : true
+    )
+    .sort((a, b) => a.name.localeCompare(b.name));
+
+  function handleDelete(id: string) {
+    setDeletingId(id);
+  }
+
+  async function confirmDelete() {
+    if (!deletingId) return;
+    await deleteTransaction(deletingId);
+    setDeletingId(null);
     void syncNow();
   }
 
@@ -133,35 +210,118 @@ export function TransactionsView() {
             </div>
           )}
 
-          {/* Filtros */}
-          <div className="inline-flex rounded-xl border hairline bg-[#17181B] p-1 text-xs">
-            {(
-              [
-                ['ALL', 'Todos'],
-                ['EXPENSE', 'Gastos'],
-                ['INCOME', 'Ingresos'],
-                ['TRANSFER', 'Transferencias'],
-              ] as const
-            ).map(([key, label]) => (
-              <button
-                key={key}
-                type="button"
-                onClick={() => setFilter(key)}
-                className={`relative rounded-lg px-3.5 py-1.5 font-medium transition-colors ${
-                  filter === key ? 'text-[#F4F4F5]' : 'text-[#6C717C] hover:text-[#A1A6B0]'
-                }`}
-              >
-                {filter === key && (
-                  <motion.div
-                    layoutId="tx-filter-active"
-                    transition={{ duration: 0.18, ease: EASE_EXACT }}
-                    className="absolute inset-0 rounded-lg bg-[#24262B] border hairline"
-                  />
+          {/* Filtros: tipo + cuenta */}
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="inline-flex rounded-xl border hairline bg-[#17181B] p-1 text-xs">
+              {(
+                [
+                  ['ALL', 'Todos'],
+                  ['EXPENSE', 'Gastos'],
+                  ['INCOME', 'Ingresos'],
+                  ['TRANSFER', 'Transferencias'],
+                ] as const
+              ).map(([key, label]) => (
+                <button
+                  key={key}
+                  type="button"
+                  onClick={() => setFilter(key)}
+                  className={`relative rounded-lg px-3.5 py-1.5 font-medium transition-colors ${
+                    filter === key ? 'text-[#F4F4F5]' : 'text-[#6C717C] hover:text-[#A1A6B0]'
+                  }`}
+                >
+                  {filter === key && (
+                    <motion.div
+                      layoutId="tx-filter-active"
+                      transition={{ duration: 0.18, ease: EASE_EXACT }}
+                      className="absolute inset-0 rounded-lg bg-[#24262B] border hairline"
+                    />
+                  )}
+                  <span className="relative z-10">{label}</span>
+                </button>
+              ))}
+            </div>
+
+            {accounts.length > 0 && (
+              <div className="flex flex-wrap items-center gap-2">
+                <select
+                  aria-label="Filtrar por categoría"
+                  value={activeCategoryFilter}
+                  onChange={(e) => setCategoryFilter(e.target.value)}
+                  className="rounded-[10px] border hairline bg-[#17181B] px-3 py-2 text-xs text-[#F4F4F5] outline-none focus:border-[#2DD4BF]/60 transition-colors"
+                >
+                  <option value="ALL">Todas las categorías</option>
+                  {sortedCategories.map((cat) => (
+                    <option key={cat.id} value={cat.id}>
+                      {cat.name}
+                    </option>
+                  ))}
+                  <option value="NONE">Sin categoría</option>
+                </select>
+
+                <select
+                  aria-label="Filtrar por cuenta"
+                  value={activeAccountFilter}
+                  onChange={(e) => setAccountFilter(e.target.value)}
+                  className="rounded-[10px] border hairline bg-[#17181B] px-3 py-2 text-xs text-[#F4F4F5] outline-none focus:border-[#2DD4BF]/60 transition-colors"
+                >
+                  <option value="ALL">Todas las cuentas</option>
+                  {accounts.map((acc) => (
+                    <option key={acc.id} value={acc.id}>
+                      {acc.name} ({acc.currency})
+                    </option>
+                  ))}
+                </select>
+
+                {hasExtraFilter && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setAccountFilter('ALL');
+                      setCategoryFilter('ALL');
+                    }}
+                    className="text-xs text-[#A1A6B0] hover:text-[#F4F4F5] transition-colors"
+                  >
+                    Limpiar
+                  </button>
                 )}
-                <span className="relative z-10">{label}</span>
-              </button>
-            ))}
+              </div>
+            )}
           </div>
+
+          {/* Resumen de gasto/ingreso para el filtro actual */}
+          {accounts.length > 0 && (
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div className="rounded-xl border hairline bg-[#17181B] px-4 py-3">
+                <p className="text-[11px] text-[#A1A6B0]">
+                  {selectedAccount ? `Gastado en ${selectedAccount.name}` : 'Total gastado (USD)'}
+                </p>
+                <p className="mt-1 font-mono text-lg font-medium tabular-nums text-rose-400">
+                  {formatCurrency(totalSpent, summaryCurrency)}
+                </p>
+              </div>
+              <div className="rounded-xl border hairline bg-[#17181B] px-4 py-3">
+                <p className="text-[11px] text-[#A1A6B0]">
+                  {selectedAccount
+                    ? `Ingresado en ${selectedAccount.name}`
+                    : 'Total ingresado (USD)'}
+                </p>
+                <p className="mt-1 font-mono text-lg font-medium tabular-nums text-[#2DD4BF]">
+                  {formatCurrency(totalIncome, summaryCurrency)}
+                </p>
+              </div>
+              <div className="rounded-xl border hairline bg-[#17181B] px-4 py-3">
+                <p className="text-[11px] text-[#A1A6B0]">Balance neto</p>
+                <p
+                  className={`mt-1 font-mono text-lg font-medium tabular-nums ${
+                    netSummary >= 0 ? 'text-[#F4F4F5]' : 'text-rose-400'
+                  }`}
+                >
+                  {netSummary >= 0 ? '+' : ''}
+                  {formatCurrency(netSummary, summaryCurrency)}
+                </p>
+              </div>
+            </div>
+          )}
 
           {/* Libro de movimientos */}
           <div className="rounded-2xl border hairline bg-[#17181B] divide-y divide-white/[0.06]">
@@ -170,7 +330,7 @@ export function TransactionsView() {
                 No hay movimientos en esta vista
               </p>
             ) : (
-              filteredTx.map((tx) => {
+              paginatedTx.map((tx) => {
                 const origin = accountMap.get(tx.accountId);
                 const dest = tx.destinationAccountId
                   ? accountMap.get(tx.destinationAccountId)
@@ -230,22 +390,49 @@ export function TransactionsView() {
                             </p>
                           )}
                       </div>
-                      <button
-                        type="button"
-                        onClick={() => handleDelete(tx.id)}
-                        className="rounded-lg p-1.5 text-[#6C717C] hover:bg-[#24262B] hover:text-rose-400 transition-colors"
-                        aria-label="Eliminar movimiento"
-                      >
-                        <Trash2 className="h-4 w-4" strokeWidth={1.5} />
-                      </button>
+                      <div className="flex items-center gap-0.5">
+                        <button
+                          type="button"
+                          onClick={() => openEditTx(tx)}
+                          className="rounded-lg p-1.5 text-[#6C717C] hover:bg-[#24262B] hover:text-[#F4F4F5] transition-colors"
+                          aria-label="Editar movimiento"
+                        >
+                          <Pencil className="h-4 w-4" strokeWidth={1.5} />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleDelete(tx.id)}
+                          className="rounded-lg p-1.5 text-[#6C717C] hover:bg-[#24262B] hover:text-rose-400 transition-colors"
+                          aria-label="Eliminar movimiento"
+                        >
+                          <Trash2 className="h-4 w-4" strokeWidth={1.5} />
+                        </button>
+                      </div>
                     </div>
                   </div>
                 );
               })
             )}
           </div>
+
+          <PaginationBar
+            currentPage={safePage}
+            totalItems={filteredTx.length}
+            pageSize={TX_PAGE_SIZE}
+            onPageChange={setPage}
+            itemLabel="movimientos"
+          />
         </>
       )}
+
+      <ConfirmModal
+        open={Boolean(deletingId)}
+        title="¿Eliminar este movimiento?"
+        description="El movimiento se eliminará del historial y el saldo de tu cuenta se recalculará automáticamente."
+        confirmLabel="Eliminar movimiento"
+        onConfirm={confirmDelete}
+        onCancel={() => setDeletingId(null)}
+      />
     </div>
   );
 }

@@ -7,8 +7,41 @@ import type {
   RecurringItemDTO,
   TransactionDTO,
 } from '@app-gasto/shared';
-import { calculateDebtSummary, computeNextDueDate } from '@app-gasto/shared';
+import {
+  calculateAccountBalance,
+  calculateDebtSummary,
+  computeNextDueDate,
+  convertCurrency,
+  formatCurrency,
+  roundMoney,
+} from '@app-gasto/shared';
 import { db, type SyncEntityType } from './database';
+
+const RECURRING_TAG_RE = /\[rec:([0-9a-fA-F-]+)\|([^\]]+)\]/;
+
+export function buildRecurringNotes(
+  baseNotes: string | null | undefined,
+  itemId: string,
+  previousDueDate: string
+): string {
+  const clean = (baseNotes ?? 'Pago recurrente').replace(RECURRING_TAG_RE, '').trim();
+  const tag = `[rec:${itemId}|${previousDueDate}]`;
+  return clean ? `${clean} ${tag}` : tag;
+}
+
+export function parseRecurringTag(
+  notes: string | null | undefined
+): { itemId: string; previousDueDate: string } | null {
+  if (!notes) return null;
+  const match = notes.match(RECURRING_TAG_RE);
+  if (!match) return null;
+  return { itemId: match[1], previousDueDate: match[2] };
+}
+
+export function stripRecurringTag(notes: string | null | undefined): string {
+  if (!notes) return '';
+  return notes.replace(RECURRING_TAG_RE, '').trim();
+}
 
 async function enqueue(entityType: SyncEntityType, entityId: string, updatedAt: string) {
   await db.syncOutbox.put({
@@ -100,9 +133,111 @@ export async function deleteTransaction(id: string): Promise<void> {
   const existing = await db.transactions.get(id);
   if (!existing) return;
   const now = new Date().toISOString();
-  await db.transaction('rw', db.transactions, db.syncOutbox, async () => {
-    await db.transactions.put({ ...existing, deletedAt: now, updatedAt: now });
-    await enqueue('transactions', id, now);
+  const recMeta = parseRecurringTag(existing.notes);
+
+  await db.transaction(
+    'rw',
+    [db.transactions, db.recurringItems, db.debtPayments, db.debts, db.syncOutbox],
+    async () => {
+      await db.transactions.put({ ...existing, deletedAt: now, updatedAt: now });
+      await enqueue('transactions', id, now);
+
+      // Si el movimiento venía de un pago recurrente, devolver el recurrente a su fecha anterior
+      if (recMeta) {
+        const recItem = await db.recurringItems.get(recMeta.itemId);
+        if (recItem && !recItem.deletedAt && recItem.nextDueDate > recMeta.previousDueDate) {
+          await db.recurringItems.put({
+            ...recItem,
+            nextDueDate: recMeta.previousDueDate,
+            lastPaidAt: null,
+            updatedAt: now,
+          });
+          await enqueue('recurringItems', recItem.id, now);
+        }
+      }
+
+      // Si el movimiento era un abono de deuda, anular ese abono y recalcular el estado de la deuda
+      const linkedPayments = await db.debtPayments
+        .filter((p) => p.transactionId === id && !p.deletedAt)
+        .toArray();
+
+      for (const payment of linkedPayments) {
+        await db.debtPayments.put({ ...payment, deletedAt: now, updatedAt: now });
+        await enqueue('debtPayments', payment.id, now);
+
+        const debt = await db.debts.get(payment.debtId);
+        if (debt && !debt.deletedAt) {
+          const remainingPayments = await db.debtPayments
+            .filter((p) => p.debtId === debt.id && !p.deletedAt)
+            .toArray();
+          const summary = calculateDebtSummary(debt, remainingPayments);
+          const nextStatus: DebtDTO['status'] =
+            summary.remaining <= 0 ? 'PAID' : summary.paid > 0 ? 'PARTIAL' : 'OPEN';
+
+          await db.debts.put({
+            ...debt,
+            status: nextStatus,
+            updatedAt: now,
+          });
+          await enqueue('debts', debt.id, now);
+        }
+      }
+    }
+  );
+}
+
+export async function saveSplitExpense(params: {
+  splits: { accountId: string; amount: number }[];
+  categoryId: string | null;
+  description: string;
+  exchangeRate: number;
+  transactionDate: string;
+}): Promise<void> {
+  const now = new Date().toISOString();
+  await db.transaction('rw', [db.transactions, db.accounts, db.syncOutbox], async () => {
+    const allTx = await db.transactions.filter((t) => !t.deletedAt).toArray();
+
+    for (const split of params.splits) {
+      const account = await db.accounts.get(split.accountId);
+      if (!account) throw new Error('Cuenta no encontrada.');
+      const available = calculateAccountBalance(account, allTx);
+      if (split.amount > available + 0.001) {
+        throw new Error(
+          `Saldo insuficiente en ${account.name} (disponible: ${formatCurrency(available, account.currency)}).`
+        );
+      }
+    }
+
+    const totalParts = params.splits.length;
+    for (let i = 0; i < totalParts; i++) {
+      const split = params.splits[i];
+      const account = await db.accounts.get(split.accountId);
+      if (!account) continue;
+
+      const record: TransactionDTO = {
+        id: crypto.randomUUID(),
+        accountId: account.id,
+        destinationAccountId: null,
+        cardId: null,
+        categoryId: params.categoryId,
+        type: 'EXPENSE',
+        amount: roundMoney(split.amount),
+        currency: account.currency,
+        destinationAmount: null,
+        destinationCurrency: null,
+        exchangeRate: params.exchangeRate,
+        feeAmount: 0,
+        description:
+          totalParts > 1 ? `${params.description} (parte ${i + 1}/${totalParts})` : params.description,
+        notes: totalParts > 1 ? 'Pago dividido' : null,
+        transactionDate: params.transactionDate,
+        createdAt: now,
+        updatedAt: now,
+        deletedAt: null,
+      };
+      await db.transactions.put(record);
+      await enqueue('transactions', record.id, now);
+    }
   });
 }
 
@@ -143,6 +278,7 @@ export async function recordDebtPayment(params: {
   debt: DebtDTO;
   amount: number;
   accountId?: string;
+  accountAmount?: number;
   exchangeRate?: number;
   notes?: string;
 }): Promise<DebtPaymentDTO> {
@@ -159,20 +295,33 @@ export async function recordDebtPayment(params: {
           transactionId = crypto.randomUUID();
           const txType = params.debt.direction === 'I_OWE' ? 'EXPENSE' : 'INCOME';
           const txAmount =
-            account.currency === params.debt.currency
-              ? params.amount
-              : params.exchangeRate
-                ? account.currency === 'VES'
-                  ? params.amount * params.exchangeRate
-                  : params.amount / params.exchangeRate
-                : params.amount;
+            params.accountAmount && params.accountAmount > 0
+              ? roundMoney(params.accountAmount)
+              : account.currency === params.debt.currency
+                ? params.amount
+                : convertCurrency(
+                    params.amount,
+                    params.debt.currency,
+                    account.currency,
+                    params.exchangeRate ?? 1
+                  );
+
+          if (txType === 'EXPENSE') {
+            const allTx = await db.transactions.filter((t) => !t.deletedAt).toArray();
+            const available = calculateAccountBalance(account, allTx);
+            if (txAmount > available + 0.001) {
+              throw new Error(
+                `Saldo insuficiente en ${account.name} (disponible: ${formatCurrency(available, account.currency)}).`
+              );
+            }
+          }
 
           const txRecord: TransactionDTO = {
             id: transactionId,
             accountId: account.id,
             destinationAccountId: null,
             cardId: null,
-            categoryId: null,
+            categoryId: params.debt.categoryId ?? null,
             type: txType,
             amount: Number(txAmount.toFixed(2)),
             currency: account.currency,
@@ -287,7 +436,8 @@ export async function deleteRecurringItem(id: string): Promise<void> {
  */
 export async function payRecurringItem(params: {
   item: RecurringItemDTO;
-  accountId: string;
+  accountId?: string;
+  payments?: { accountId: string; amount: number }[];
   exchangeRate: number;
 }): Promise<void> {
   const now = new Date().toISOString();
@@ -295,39 +445,85 @@ export async function payRecurringItem(params: {
     'rw',
     [db.recurringItems, db.transactions, db.accounts, db.syncOutbox],
     async () => {
-      const account = await db.accounts.get(params.accountId);
-      if (!account) return;
+      const allTx = await db.transactions.filter((t) => !t.deletedAt).toArray();
 
-      const txAmount =
-        account.currency === params.item.currency
-          ? params.item.amount
-          : account.currency === 'VES'
-            ? params.item.amount * params.exchangeRate
-            : params.item.amount / params.exchangeRate;
+      let resolvedPayments: { account: AccountDTO; amount: number }[] = [];
 
-      const txRecord: TransactionDTO = {
-        id: crypto.randomUUID(),
-        accountId: account.id,
-        destinationAccountId: null,
-        cardId: params.item.cardId ?? null,
-        categoryId: params.item.categoryId ?? null,
-        type: params.item.type,
-        amount: Number(txAmount.toFixed(2)),
-        currency: account.currency,
-        destinationAmount: null,
-        destinationCurrency: null,
-        exchangeRate: params.exchangeRate,
-        feeAmount: 0,
-        description: params.item.title,
-        notes: params.item.notes ?? 'Pago recurrente',
-        transactionDate: now,
-        createdAt: now,
-        updatedAt: now,
-        deletedAt: null,
-      };
+      if (params.payments && params.payments.length > 0) {
+        for (const p of params.payments) {
+          const account = await db.accounts.get(p.accountId);
+          if (!account) throw new Error('Cuenta no encontrada.');
+          resolvedPayments.push({ account, amount: roundMoney(p.amount) });
+        }
+      } else if (params.accountId) {
+        const account = await db.accounts.get(params.accountId);
+        if (!account) throw new Error('Cuenta no encontrada.');
+        const converted = convertCurrency(
+          params.item.amount,
+          params.item.currency,
+          account.currency,
+          params.exchangeRate
+        );
+        resolvedPayments = [{ account, amount: roundMoney(converted) }];
+      } else {
+        throw new Error('Selecciona al menos una cuenta.');
+      }
 
-      await db.transactions.put(txRecord);
-      await enqueue('transactions', txRecord.id, now);
+      // Validar saldo disponible para gastos
+      if (params.item.type === 'EXPENSE') {
+        const totalsByAccount = new Map<string, { account: AccountDTO; needed: number }>();
+        for (const p of resolvedPayments) {
+          const prev = totalsByAccount.get(p.account.id);
+          totalsByAccount.set(p.account.id, {
+            account: p.account,
+            needed: roundMoney((prev?.needed ?? 0) + p.amount),
+          });
+        }
+        for (const { account, needed } of totalsByAccount.values()) {
+          const available = calculateAccountBalance(account, allTx);
+          if (needed > available + 0.001) {
+            throw new Error(
+              `Saldo insuficiente en ${account.name} (disponible: ${formatCurrency(available, account.currency)}, requerido: ${formatCurrency(needed, account.currency)}).`
+            );
+          }
+        }
+      }
+
+      const taggedNotes = buildRecurringNotes(
+        params.item.notes,
+        params.item.id,
+        params.item.nextDueDate
+      );
+
+      const isSplit = resolvedPayments.length > 1;
+      for (let i = 0; i < resolvedPayments.length; i++) {
+        const { account, amount } = resolvedPayments[i];
+        const txRecord: TransactionDTO = {
+          id: crypto.randomUUID(),
+          accountId: account.id,
+          destinationAccountId: null,
+          cardId: params.item.cardId ?? null,
+          categoryId: params.item.categoryId ?? null,
+          type: params.item.type,
+          amount: roundMoney(amount),
+          currency: account.currency,
+          destinationAmount: null,
+          destinationCurrency: null,
+          exchangeRate: params.exchangeRate,
+          feeAmount: 0,
+          description: isSplit
+            ? `${params.item.title} (parte ${i + 1}/${resolvedPayments.length})`
+            : params.item.title,
+          notes: taggedNotes,
+          transactionDate: now,
+          createdAt: now,
+          updatedAt: now,
+          deletedAt: null,
+        };
+
+        await db.transactions.put(txRecord);
+        await enqueue('transactions', txRecord.id, now);
+      }
 
       const updatedItem: RecurringItemDTO = {
         ...params.item,

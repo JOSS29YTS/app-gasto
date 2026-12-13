@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import {
   ArrowDownLeft,
@@ -21,11 +22,15 @@ import {
   formatCurrency,
 } from '@app-gasto/shared';
 import { db } from '../../db/database';
+import { toLocalDateInputValue } from '../../lib/dates';
 import { useAppStore } from '../../store/useAppStore';
+
+type ChartRange = '7D' | 'MONTH' | 'YEAR';
 
 export function DashboardView() {
   const usdToVesRate = useAppStore((s) => s.usdToVesRate);
   const setActiveTab = useAppStore((s) => s.setActiveTab);
+  const [chartRange, setChartRange] = useState<ChartRange>('7D');
 
   const accounts = useLiveQuery(
     () => db.accounts.filter((a) => !a.deletedAt && !a.isArchived).toArray(),
@@ -58,6 +63,9 @@ export function DashboardView() {
 
   const totalUsd = accountBalances.reduce((sum, a) => sum + a.inUsd, 0);
   const totalVes = convertCurrency(totalUsd, 'USD', 'VES', usdToVesRate);
+  const topFundedAccounts = [...accountBalances]
+    .filter((a) => a.balance > 0)
+    .sort((a, b) => b.inUsd - a.inUsd);
 
   // Mes actual
   const now = new Date();
@@ -101,26 +109,110 @@ export function DashboardView() {
     else totalOwedToMeUsd += remUsd;
   }
 
-  // Gráfico principal: últimos 7 días
-  const dailyData = Array.from({ length: 7 }, (_, i) => {
-    const d = new Date();
-    d.setDate(d.getDate() - (6 - i));
-    const key = d.toISOString().slice(0, 10);
-    const label = d.toLocaleDateString('es-VE', { weekday: 'short', day: 'numeric' });
-    let gastos = 0;
-    let ingresos = 0;
-    for (const tx of transactions) {
-      if (tx.transactionDate.slice(0, 10) !== key) continue;
-      const valUsd = convertCurrency(tx.amount, tx.currency, 'USD', tx.exchangeRate ?? usdToVesRate);
-      if (tx.type === 'EXPENSE') gastos += valUsd;
-      if (tx.type === 'INCOME') ingresos += valUsd;
+  // Gráfico principal: últimos 7 días / mes actual (por semanas) / año actual (por meses)
+  const currentYear = now.getFullYear();
+  const currentMonth = now.getMonth();
+
+  const chartData = (() => {
+    if (chartRange === '7D') {
+      return Array.from({ length: 7 }, (_, i) => {
+        const d = new Date(currentYear, currentMonth, now.getDate() - (6 - i));
+        const key = toLocalDateInputValue(d);
+        const label = d.toLocaleDateString('es-VE', { weekday: 'short', day: 'numeric' });
+        let gastos = 0;
+        let ingresos = 0;
+        for (const tx of transactions) {
+          if (toLocalDateInputValue(tx.transactionDate) !== key) continue;
+          const valUsd = convertCurrency(
+            tx.amount,
+            tx.currency,
+            'USD',
+            tx.exchangeRate ?? usdToVesRate
+          );
+          if (tx.type === 'EXPENSE') gastos += valUsd;
+          if (tx.type === 'INCOME') ingresos += valUsd;
+        }
+        return {
+          label,
+          gastos: Number(gastos.toFixed(2)),
+          ingresos: Number(ingresos.toFixed(2)),
+        };
+      });
     }
-    return {
-      day: label,
-      gastos: Number(gastos.toFixed(2)),
-      ingresos: Number(ingresos.toFixed(2)),
-    };
-  });
+
+    if (chartRange === 'MONTH') {
+      const daysInMonth = new Date(currentYear, currentMonth + 1, 0).getDate();
+      const buckets: { label: string; startDay: number; endDay: number }[] = [
+        { label: '1–7', startDay: 1, endDay: 7 },
+        { label: '8–14', startDay: 8, endDay: 14 },
+        { label: '15–21', startDay: 15, endDay: 21 },
+        { label: '22–28', startDay: 22, endDay: 28 },
+      ];
+      if (daysInMonth > 28) {
+        buckets.push({ label: `29–${daysInMonth}`, startDay: 29, endDay: daysInMonth });
+      }
+      return buckets.map((b) => {
+        let gastos = 0;
+        let ingresos = 0;
+        for (const tx of transactions) {
+          const td = new Date(tx.transactionDate);
+          if (td.getFullYear() !== currentYear || td.getMonth() !== currentMonth) continue;
+          const dayNum = td.getDate();
+          if (dayNum < b.startDay || dayNum > b.endDay) continue;
+          const valUsd = convertCurrency(
+            tx.amount,
+            tx.currency,
+            'USD',
+            tx.exchangeRate ?? usdToVesRate
+          );
+          if (tx.type === 'EXPENSE') gastos += valUsd;
+          if (tx.type === 'INCOME') ingresos += valUsd;
+        }
+        return {
+          label: b.label,
+          gastos: Number(gastos.toFixed(2)),
+          ingresos: Number(ingresos.toFixed(2)),
+        };
+      });
+    }
+
+    // YEAR: 12 meses del año actual
+    const monthNames = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
+    return monthNames.map((mLabel, mIdx) => {
+      let gastos = 0;
+      let ingresos = 0;
+      for (const tx of transactions) {
+        const td = new Date(tx.transactionDate);
+        if (td.getFullYear() !== currentYear || td.getMonth() !== mIdx) continue;
+        const valUsd = convertCurrency(
+          tx.amount,
+          tx.currency,
+          'USD',
+          tx.exchangeRate ?? usdToVesRate
+        );
+        if (tx.type === 'EXPENSE') gastos += valUsd;
+        if (tx.type === 'INCOME') ingresos += valUsd;
+      }
+      return {
+        label: mLabel,
+        gastos: Number(gastos.toFixed(2)),
+        ingresos: Number(ingresos.toFixed(2)),
+      };
+    });
+  })();
+
+  const chartTitle =
+    chartRange === '7D'
+      ? 'Actividad de los últimos 7 días'
+      : chartRange === 'MONTH'
+        ? `Actividad de ${capitalizedMonth}`
+        : `Actividad del año ${currentYear}`;
+  const chartSubtitle =
+    chartRange === '7D'
+      ? 'Comparativa diaria en USD'
+      : chartRange === 'MONTH'
+        ? 'Comparativa por semana en USD'
+        : 'Comparativa mensual en USD';
 
   // Ranking categorías del mes
   const categoryMap = new Map(categories.map((c) => [c.id, c]));
@@ -147,7 +239,11 @@ export function DashboardView() {
     .slice(0, 4);
 
   const recentTx = [...transactions]
-    .sort((a, b) => b.transactionDate.localeCompare(a.transactionDate))
+    .sort(
+      (a, b) =>
+        b.transactionDate.localeCompare(a.transactionDate) ||
+        b.createdAt.localeCompare(a.createdAt)
+    )
     .slice(0, 4);
 
   const accountMap = new Map(accounts.map((a) => [a.id, a]));
@@ -236,29 +332,53 @@ export function DashboardView() {
       <div className="flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-12 lg:grid-rows-2 gap-3">
         {/* Gráfico principal (7 cols) */}
         <div className="lg:col-span-7 rounded-2xl border hairline bg-[#17181B] p-4 sm:p-5 flex flex-col min-h-0">
-          <div className="shrink-0 flex items-center justify-between mb-3">
+          <div className="shrink-0 flex flex-wrap items-center justify-between gap-2 mb-3">
             <div>
-              <h3 className="text-sm font-medium text-[#F4F4F5]">Actividad de los últimos 7 días</h3>
-              <p className="text-[11px] text-[#6C717C]">Comparativa diaria en USD</p>
+              <h3 className="text-sm font-medium text-[#F4F4F5]">{chartTitle}</h3>
+              <p className="text-[11px] text-[#6C717C]">{chartSubtitle}</p>
             </div>
-            <div className="flex items-center gap-3 text-[11px] text-[#A1A6B0]">
-              <span className="inline-flex items-center gap-1.5">
-                <span className="h-2 w-2 rounded-full bg-[#2DD4BF]" />
-                Ingresos
-              </span>
-              <span className="inline-flex items-center gap-1.5">
-                <span className="h-2 w-2 rounded-full bg-[#3F434D]" />
-                Gastos
-              </span>
+            <div className="flex items-center gap-3">
+              <div className="inline-flex rounded-lg border hairline bg-[#111214] p-0.5 text-[11px] font-medium">
+                {(
+                  [
+                    ['7D', '7 días'],
+                    ['MONTH', 'Mes'],
+                    ['YEAR', 'Año'],
+                  ] as const
+                ).map(([key, label]) => (
+                  <button
+                    key={key}
+                    type="button"
+                    onClick={() => setChartRange(key)}
+                    className={`rounded-md px-2.5 py-1 transition-colors ${
+                      chartRange === key
+                        ? 'bg-[#24262B] text-[#F4F4F5]'
+                        : 'text-[#6C717C] hover:text-[#A1A6B0]'
+                    }`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+              <div className="hidden sm:flex items-center gap-3 text-[11px] text-[#A1A6B0]">
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="h-2 w-2 rounded-full bg-[#2DD4BF]" />
+                  Ingresos
+                </span>
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="h-2 w-2 rounded-full bg-[#3F434D]" />
+                  Gastos
+                </span>
+              </div>
             </div>
           </div>
 
           <div className="flex-1 min-h-[160px]">
             <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={dailyData} barGap={4}>
+              <BarChart data={chartData} barGap={4}>
                 <CartesianGrid stroke="rgba(255,255,255,0.05)" vertical={false} />
                 <XAxis
-                  dataKey="day"
+                  dataKey="label"
                   axisLine={false}
                   tickLine={false}
                   tick={{ fill: '#6C717C', fontSize: 11, fontFamily: 'JetBrains Mono' }}
@@ -357,9 +477,20 @@ export function DashboardView() {
                 Agregar cuenta
               </button>
             </div>
+          ) : topFundedAccounts.length === 0 ? (
+            <div className="flex-1 flex flex-col items-center justify-center gap-2 rounded-xl border border-dashed hairline px-4 py-4 text-center">
+              <p className="text-xs text-[#A1A6B0]">Todas tus cuentas están en $ 0,00</p>
+              <button
+                type="button"
+                onClick={() => setActiveTab('accounts')}
+                className="text-xs text-[#2DD4BF] hover:text-[#5EEAD4] transition-colors"
+              >
+                Ver cuentas
+              </button>
+            </div>
           ) : (
             <div className="flex-1 min-h-0 divide-y divide-white/[0.06] overflow-y-auto pr-1">
-              {accountBalances.slice(0, 5).map((acc) => (
+              {topFundedAccounts.slice(0, 5).map((acc) => (
                 <div
                   key={acc.id}
                   className="py-2 first:pt-0 last:pb-0 flex items-center justify-between gap-3"
@@ -372,9 +503,14 @@ export function DashboardView() {
                     <span className="text-xs sm:text-sm text-[#F4F4F5] truncate">{acc.name}</span>
                   </div>
                   <div className="text-right shrink-0">
-                    <span className="font-mono text-xs sm:text-sm tabular-nums text-[#F4F4F5]">
+                    <span className="block font-mono text-xs sm:text-sm tabular-nums text-[#F4F4F5]">
                       {formatCurrency(acc.balance, acc.currency)}
                     </span>
+                    {acc.currency === 'VES' && (
+                      <span className="block font-mono text-[10px] tabular-nums text-[#6C717C]">
+                        {formatCurrency(acc.inUsd, 'USD')}
+                      </span>
+                    )}
                   </div>
                 </div>
               ))}

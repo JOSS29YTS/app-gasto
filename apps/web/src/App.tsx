@@ -46,9 +46,12 @@ export function App() {
 
   useEffect(() => {
     if (mode === 'guest') return;
-    void seedDefaultCategoriesIfNeeded();
+    if (mode === 'local') {
+      void seedDefaultCategoriesIfNeeded();
+      return;
+    }
     if (mode === 'cloud') {
-      void syncNow();
+      void syncNow().then(() => seedDefaultCategoriesIfNeeded());
       const onOnline = () => void syncNow();
       window.addEventListener('online', onOnline);
       const interval = window.setInterval(() => void syncNow(), 60_000);

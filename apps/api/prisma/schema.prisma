@@ -18,8 +18,9 @@ model User {
   createdAt         DateTime       @default(now()) @map("created_at")
   updatedAt         DateTime       @updatedAt @map("updated_at")
 
-  refreshTokens     RefreshToken[]
-  accounts          Account[]
+  refreshTokens      RefreshToken[]
+  passwordResetCodes PasswordResetCode[]
+  accounts           Account[]
   cards             Card[]
   categories        Category[]
   transactions      Transaction[]
@@ -43,6 +44,21 @@ model RefreshToken {
 
   @@index([userId])
   @@map("refresh_tokens")
+}
+
+model PasswordResetCode {
+  id        String    @id @default(uuid()) @db.Uuid
+  userId    String    @map("user_id") @db.Uuid
+  codeHash  String    @map("code_hash")
+  expiresAt DateTime  @map("expires_at")
+  usedAt    DateTime? @map("used_at")
+  attempts  Int       @default(0)
+  createdAt DateTime  @default(now()) @map("created_at")
+
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt(sort: Desc)])
+  @@map("password_reset_codes")
 }
 
 model ExchangeRate {
@@ -126,9 +142,10 @@ model Category {
   updatedAt DateTime  @map("updated_at")
   deletedAt DateTime? @map("deleted_at")
 
-  user         User          @relation(fields: [userId], references: [id], onDelete: Cascade)
-  transactions Transaction[]
+  user           User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  transactions   Transaction[]
   recurringItems RecurringItem[]
+  debts          Debt[]
 
   @@index([userId, updatedAt])
   @@map("categories")
@@ -170,6 +187,7 @@ model Transaction {
 model Debt {
   id          String    @id @db.Uuid
   userId      String    @map("user_id") @db.Uuid
+  categoryId  String?   @map("category_id") @db.Uuid
   direction   String
   personName  String    @map("person_name")
   description String
@@ -183,6 +201,7 @@ model Debt {
   deletedAt   DateTime? @map("deleted_at")
 
   user        User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  category    Category?     @relation(fields: [categoryId], references: [id], onDelete: SetNull)
   payments    DebtPayment[]
 
   @@index([userId, updatedAt])

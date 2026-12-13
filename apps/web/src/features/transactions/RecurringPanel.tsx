@@ -1,10 +1,12 @@
 import { useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { CalendarClock, Check, Plus, Repeat, Trash2 } from 'lucide-react';
+import { CalendarClock, Check, Pencil, Plus, Repeat, Split, Trash2 } from 'lucide-react';
 import {
   CURRENCY_LIST,
+  calculateAccountBalance,
   convertCurrency,
   formatCurrency,
+  roundMoney,
   type CurrencyCode,
   type RecurringItemDTO,
 } from '@app-gasto/shared';
@@ -15,8 +17,10 @@ import {
   saveRecurringItem,
 } from '../../db/repository';
 import { syncNow } from '../../db/syncEngine';
+import { toLocalDateInputValue } from '../../lib/dates';
 import { useAppStore } from '../../store/useAppStore';
 import { ModalShell } from '../../components/MotionPrimitives';
+import { ConfirmModal } from '../../components/ConfirmModal';
 
 const FREQUENCY_LABELS = {
   WEEKLY: 'Semanal',
@@ -50,8 +54,15 @@ function getDaysUntil(isoDate: string): number {
 export function RecurringPanel() {
   const usdToVesRate = useAppStore((s) => s.usdToVesRate);
   const [showModal, setShowModal] = useState(false);
+  const [editingItem, setEditingItem] = useState<RecurringItemDTO | null>(null);
   const [payingItem, setPayingItem] = useState<RecurringItemDTO | null>(null);
   const [payAccountId, setPayAccountId] = useState('');
+  const [splitPay, setSplitPay] = useState(false);
+  const [payAmount1, setPayAmount1] = useState('');
+  const [payAccount2Id, setPayAccount2Id] = useState('');
+  const [payAmount2, setPayAmount2] = useState('');
+  const [payError, setPayError] = useState<string | null>(null);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
 
   // Form state
   const [type, setType] = useState<'EXPENSE' | 'INCOME'>('EXPENSE');
@@ -61,8 +72,9 @@ export function RecurringPanel() {
   const [frequency, setFrequency] = useState<'WEEKLY' | 'BIWEEKLY' | 'MONTHLY' | 'YEARLY'>(
     'MONTHLY'
   );
-  const [nextDueDate, setNextDueDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [nextDueDate, setNextDueDate] = useState(() => toLocalDateInputValue());
   const [accountId, setAccountId] = useState('');
+  const [categoryId, setCategoryId] = useState('');
 
   const items = useLiveQuery(
     () => db.recurringItems.filter((r) => !r.deletedAt && r.isActive).toArray(),
@@ -74,8 +86,24 @@ export function RecurringPanel() {
     [],
     []
   );
+  const categories = useLiveQuery(
+    () => db.categories.filter((c) => !c.deletedAt).toArray(),
+    [],
+    []
+  );
+  const transactions = useLiveQuery(
+    () => db.transactions.filter((t) => !t.deletedAt).toArray(),
+    [],
+    []
+  );
 
   const accountMap = new Map(accounts.map((a) => [a.id, a]));
+  const filteredCategories = categories
+    .filter((c) => c.type === type)
+    .sort((a, b) => a.name.localeCompare(b.name));
+  const balanceMap = new Map(
+    accounts.map((a) => [a.id, calculateAccountBalance(a, transactions)])
+  );
   const sortedItems = [...items].sort((a, b) => a.nextDueDate.localeCompare(b.nextDueDate));
 
   // Totales mensuales equivalentes en USD
@@ -100,12 +128,100 @@ export function RecurringPanel() {
 
   const dueSoonCount = items.filter((i) => i.type === 'EXPENSE' && getDaysUntil(i.nextDueDate) <= 7).length;
 
+  function openCreateModal() {
+    setEditingItem(null);
+    setType('EXPENSE');
+    setTitle('');
+    setAmount('');
+    setCurrency('USD');
+    setFrequency('MONTHLY');
+    setNextDueDate(toLocalDateInputValue());
+    setAccountId('');
+    setCategoryId('');
+    setShowModal(true);
+  }
+
+  function openEditModal(item: RecurringItemDTO) {
+    setEditingItem(item);
+    setType(item.type);
+    setTitle(item.title);
+    setAmount(String(item.amount));
+    setCurrency(item.currency);
+    setFrequency(item.frequency);
+    setNextDueDate(toLocalDateInputValue(item.nextDueDate));
+    setAccountId(item.accountId ?? '');
+    setCategoryId(item.categoryId ?? '');
+    setShowModal(true);
+  }
+
   function applyPreset(preset: (typeof QUICK_RECURRING_PRESETS)[number]) {
+    setEditingItem(null);
     setTitle(preset.title);
     setType(preset.type);
     setCurrency(preset.currency);
     setFrequency(preset.frequency);
+    setNextDueDate(toLocalDateInputValue());
+    setAccountId('');
+    setCategoryId('');
     setShowModal(true);
+  }
+
+  function openPayModal(item: RecurringItemDTO) {
+    const firstAcc = accounts.find((a) => a.id === item.accountId) ?? accounts[0];
+    const secondAcc = accounts.find((a) => a.id !== firstAcc?.id);
+    setPayingItem(item);
+    setPayAccountId(firstAcc?.id ?? '');
+    setPayAccount2Id(secondAcc?.id ?? '');
+    setSplitPay(false);
+    setPayError(null);
+    if (firstAcc) {
+      const fullInFirst = convertCurrency(item.amount, item.currency, firstAcc.currency, usdToVesRate);
+      const halfInFirst = roundMoney(fullInFirst / 2);
+      setPayAmount1(String(halfInFirst));
+      if (secondAcc) {
+        const remainingInItemCurrency = Math.max(
+          0,
+          item.amount - convertCurrency(halfInFirst, firstAcc.currency, item.currency, usdToVesRate)
+        );
+        const remInSecond = convertCurrency(
+          remainingInItemCurrency,
+          item.currency,
+          secondAcc.currency,
+          usdToVesRate
+        );
+        setPayAmount2(String(roundMoney(remInSecond)));
+      } else {
+        setPayAmount2('');
+      }
+    }
+  }
+
+  function computeInitialSplitAmount1(item: RecurringItemDTO, acc1Id: string): string {
+    const acc1 = accountMap.get(acc1Id);
+    if (!acc1) return '';
+    const full1 = convertCurrency(item.amount, item.currency, acc1.currency, usdToVesRate);
+    const avail1 = balanceMap.get(acc1.id) ?? 0;
+    if (avail1 > 0 && avail1 < full1) {
+      return String(roundMoney(avail1));
+    }
+    return String(roundMoney(full1 / 2));
+  }
+
+  function recalcSplitSecond(nextAcc1Id: string, nextAmount1Str: string, nextAcc2Id: string) {
+    if (!payingItem) return;
+    const acc1 = accountMap.get(nextAcc1Id);
+    const acc2 = accountMap.get(nextAcc2Id);
+    if (!acc1 || !acc2) return;
+    const amt1 = Number(nextAmount1Str) || 0;
+    const paidInItemCurrency = convertCurrency(amt1, acc1.currency, payingItem.currency, usdToVesRate);
+    const remainingInItemCurrency = Math.max(0, payingItem.amount - paidInItemCurrency);
+    const remInAcc2 = convertCurrency(
+      remainingInItemCurrency,
+      payingItem.currency,
+      acc2.currency,
+      usdToVesRate
+    );
+    setPayAmount2(String(roundMoney(remInAcc2)));
   }
 
   async function handleSave(e: React.FormEvent) {
@@ -113,6 +229,7 @@ export function RecurringPanel() {
     if (!title.trim() || !Number(amount)) return;
 
     await saveRecurringItem({
+      id: editingItem?.id,
       type,
       title: title.trim(),
       amount: Number(amount),
@@ -120,14 +237,15 @@ export function RecurringPanel() {
       frequency,
       nextDueDate: new Date(`${nextDueDate}T12:00:00`).toISOString(),
       accountId: accountId || null,
-      cardId: null,
-      categoryId: null,
-      lastPaidAt: null,
-      notes: null,
+      cardId: editingItem?.cardId ?? null,
+      categoryId: categoryId || null,
+      lastPaidAt: editingItem?.lastPaidAt ?? null,
+      notes: editingItem?.notes ?? null,
       isActive: true,
     });
 
     setShowModal(false);
+    setEditingItem(null);
     setTitle('');
     setAmount('');
     void syncNow();
@@ -136,18 +254,50 @@ export function RecurringPanel() {
   async function handleConfirmPay(e: React.FormEvent) {
     e.preventDefault();
     if (!payingItem || !payAccountId) return;
-    await payRecurringItem({
-      item: payingItem,
-      accountId: payAccountId,
-      exchangeRate: usdToVesRate,
-    });
-    setPayingItem(null);
-    void syncNow();
+    setPayError(null);
+
+    try {
+      if (splitPay && payingItem.type === 'EXPENSE') {
+        const amt1 = Number(payAmount1);
+        const amt2 = Number(payAmount2);
+        if (!payAccount2Id || payAccount2Id === payAccountId) {
+          setPayError('Elige dos cuentas diferentes para dividir el pago.');
+          return;
+        }
+        if (amt1 <= 0 || amt2 <= 0) {
+          setPayError('Ingresa montos mayores a 0 en ambas cuentas.');
+          return;
+        }
+        await payRecurringItem({
+          item: payingItem,
+          payments: [
+            { accountId: payAccountId, amount: amt1 },
+            { accountId: payAccount2Id, amount: amt2 },
+          ],
+          exchangeRate: usdToVesRate,
+        });
+      } else {
+        await payRecurringItem({
+          item: payingItem,
+          accountId: payAccountId,
+          exchangeRate: usdToVesRate,
+        });
+      }
+      setPayingItem(null);
+      void syncNow();
+    } catch (err) {
+      setPayError(err instanceof Error ? err.message : 'No se pudo registrar el pago.');
+    }
   }
 
-  async function handleDelete(id: string) {
-    if (!confirm('¿Eliminar este pago recurrente?')) return;
-    await deleteRecurringItem(id);
+  function handleDelete(id: string) {
+    setDeletingId(id);
+  }
+
+  async function confirmDelete() {
+    if (!deletingId) return;
+    await deleteRecurringItem(deletingId);
+    setDeletingId(null);
     void syncNow();
   }
 
@@ -183,7 +333,7 @@ export function RecurringPanel() {
           </div>
           <button
             type="button"
-            onClick={() => setShowModal(true)}
+            onClick={openCreateModal}
             className="inline-flex items-center gap-1.5 rounded-[10px] bg-[#F4F4F5] hover:bg-white px-3.5 py-2 text-xs font-medium text-[#111214] transition-colors shrink-0"
           >
             <Plus className="h-4 w-4" strokeWidth={1.5} />
@@ -277,14 +427,20 @@ export function RecurringPanel() {
                   <button
                     type="button"
                     disabled={accounts.length === 0}
-                    onClick={() => {
-                      setPayingItem(item);
-                      setPayAccountId(item.accountId ?? accounts[0]?.id ?? '');
-                    }}
+                    onClick={() => openPayModal(item)}
                     className="inline-flex items-center gap-1.5 rounded-[10px] border hairline bg-[#1E2024] hover:bg-[#24262B] disabled:opacity-40 px-3 py-1.5 text-xs font-medium text-[#F4F4F5] transition-colors"
                   >
                     <Check className="h-3.5 w-3.5 text-[#2DD4BF]" strokeWidth={1.75} />
                     {item.type === 'INCOME' ? 'Cobrar' : 'Pagar'}
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => openEditModal(item)}
+                    className="rounded-lg p-1.5 text-[#6C717C] hover:bg-[#24262B] hover:text-[#F4F4F5] transition-colors"
+                    aria-label="Editar recurrente"
+                  >
+                    <Pencil className="h-4 w-4" strokeWidth={1.5} />
                   </button>
 
                   <button
@@ -302,11 +458,18 @@ export function RecurringPanel() {
         </div>
       )}
 
-      {/* Modal crear recurrente */}
+      {/* Modal crear / editar recurrente */}
       <ModalShell
         open={showModal}
-        onClose={() => setShowModal(false)}
-        title="Nuevo gasto o ingreso recurrente"
+        onClose={() => {
+          setShowModal(false);
+          setEditingItem(null);
+        }}
+        title={
+          editingItem
+            ? `Editar — ${editingItem.title}`
+            : 'Nuevo gasto o ingreso recurrente'
+        }
         subtitle="Te avisará cuando se acerque la fecha y podrás pagarlo en 1 clic"
       >
         <div className="grid grid-cols-2 rounded-xl border hairline bg-[#111214] p-1 text-xs font-medium mb-4">
@@ -400,20 +563,38 @@ export function RecurringPanel() {
             </div>
           </div>
 
-          <div className="space-y-1.5">
-            <label className="block text-xs text-[#A1A6B0]">Cuenta preferida (opcional)</label>
-            <select
-              value={accountId}
-              onChange={(e) => setAccountId(e.target.value)}
-              className="w-full rounded-[10px] border hairline bg-[#111214] px-3 py-2 text-sm text-[#F4F4F5] outline-none focus:border-[#2DD4BF]/60"
-            >
-              <option value="">Elegir al momento de pagar</option>
-              {accounts.map((a) => (
-                <option key={a.id} value={a.id}>
-                  {a.name} ({a.currency})
-                </option>
-              ))}
-            </select>
+          <div className="grid grid-cols-2 gap-3">
+            <div className="space-y-1.5">
+              <label className="block text-xs text-[#A1A6B0]">Categoría</label>
+              <select
+                value={categoryId}
+                onChange={(e) => setCategoryId(e.target.value)}
+                className="w-full rounded-[10px] border hairline bg-[#111214] px-3 py-2 text-sm text-[#F4F4F5] outline-none focus:border-[#2DD4BF]/60"
+              >
+                <option value="">Sin categoría</option>
+                {filteredCategories.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div className="space-y-1.5">
+              <label className="block text-xs text-[#A1A6B0]">Cuenta preferida</label>
+              <select
+                value={accountId}
+                onChange={(e) => setAccountId(e.target.value)}
+                className="w-full rounded-[10px] border hairline bg-[#111214] px-3 py-2 text-sm text-[#F4F4F5] outline-none focus:border-[#2DD4BF]/60"
+              >
+                <option value="">Elegir al pagar</option>
+                {accounts.map((a) => (
+                  <option key={a.id} value={a.id}>
+                    {a.name} ({a.currency})
+                  </option>
+                ))}
+              </select>
+            </div>
           </div>
 
           <button
@@ -425,45 +606,304 @@ export function RecurringPanel() {
         </form>
       </ModalShell>
 
-      {/* Modal confirmar pago en 1 clic */}
+      {/* Modal confirmar pago (simple o dividido en 2 cuentas) */}
       <ModalShell
         open={Boolean(payingItem)}
-        onClose={() => setPayingItem(null)}
+        onClose={() => {
+          setPayingItem(null);
+          setPayError(null);
+        }}
         title={payingItem ? `Confirmar — ${payingItem.title}` : 'Confirmar pago'}
         subtitle="Se creará el movimiento en tu cuenta y avanzará la próxima fecha"
       >
-        <form onSubmit={handleConfirmPay} className="space-y-4">
-          <div className="rounded-xl border hairline bg-[#111214] p-3.5 flex items-center justify-between text-xs">
-            <span className="text-[#A1A6B0]">Monto</span>
-            <span className="font-mono text-sm font-medium tabular-nums text-[#F4F4F5]">
-              {payingItem ? formatCurrency(payingItem.amount, payingItem.currency) : ''}
-            </span>
-          </div>
+        {payingItem && (() => {
+          const acc1 = accountMap.get(payAccountId);
+          const acc2 = accountMap.get(payAccount2Id);
+          const bal1 = acc1 ? (balanceMap.get(acc1.id) ?? 0) : 0;
+          const bal2 = acc2 ? (balanceMap.get(acc2.id) ?? 0) : 0;
+          const singleConverted = acc1
+            ? convertCurrency(payingItem.amount, payingItem.currency, acc1.currency, usdToVesRate)
+            : payingItem.amount;
 
-          <div className="space-y-1.5">
-            <label className="block text-xs text-[#A1A6B0]">Cuenta</label>
-            <select
-              required
-              value={payAccountId}
-              onChange={(e) => setPayAccountId(e.target.value)}
-              className="w-full rounded-[10px] border hairline bg-[#111214] px-3 py-2 text-sm text-[#F4F4F5] outline-none focus:border-[#2DD4BF]/60"
-            >
-              {accounts.map((a) => (
-                <option key={a.id} value={a.id}>
-                  {a.name} ({a.currency})
-                </option>
-              ))}
-            </select>
-          </div>
+          const insufficientSingle =
+            !splitPay &&
+            payingItem.type === 'EXPENSE' &&
+            acc1 !== undefined &&
+            singleConverted > bal1 + 0.001;
 
-          <button
-            type="submit"
-            className="w-full rounded-[10px] bg-[#F4F4F5] hover:bg-white py-2.5 text-sm font-medium text-[#111214] transition-colors"
-          >
-            Confirmar registro
-          </button>
-        </form>
+          const amt1Num = Number(payAmount1) || 0;
+          const amt2Num = Number(payAmount2) || 0;
+          const insufficientSplit1 =
+            splitPay &&
+            payingItem.type === 'EXPENSE' &&
+            acc1 !== undefined &&
+            amt1Num > bal1 + 0.001;
+          const insufficientSplit2 =
+            splitPay &&
+            payingItem.type === 'EXPENSE' &&
+            acc2 !== undefined &&
+            amt2Num > bal2 + 0.001;
+
+          const hasInsufficient = insufficientSingle || insufficientSplit1 || insufficientSplit2;
+
+          return (
+            <form onSubmit={handleConfirmPay} className="space-y-4">
+              <div className="rounded-xl border hairline bg-[#111214] p-3.5 space-y-1.5 text-xs">
+                <div className="flex items-center justify-between">
+                  <span className="text-[#A1A6B0]">Monto del compromiso</span>
+                  <span className="font-mono text-sm font-medium tabular-nums text-[#F4F4F5]">
+                    {formatCurrency(payingItem.amount, payingItem.currency)}
+                  </span>
+                </div>
+                {payingItem.currency !== 'USD' && (
+                  <div className="flex items-center justify-between text-[11px]">
+                    <span className="text-[#6C717C]">Equivalente en USD</span>
+                    <span className="font-mono tabular-nums text-[#A1A6B0]">
+                      {formatCurrency(
+                        convertCurrency(payingItem.amount, payingItem.currency, 'USD', usdToVesRate),
+                        'USD'
+                      )}
+                      {payingItem.currency !== 'VES' && (
+                        <>
+                          {' • '}
+                          {formatCurrency(
+                            convertCurrency(
+                              payingItem.amount,
+                              payingItem.currency,
+                              'VES',
+                              usdToVesRate
+                            ),
+                            'VES'
+                          )}
+                        </>
+                      )}
+                    </span>
+                  </div>
+                )}
+                {!splitPay && acc1 && acc1.currency !== payingItem.currency && (
+                  <div className="flex items-center justify-between text-[11px]">
+                    <span className="text-[#6C717C]">
+                      A descontar en {acc1.name} ({acc1.currency})
+                    </span>
+                    <span className="font-mono tabular-nums text-[#2DD4BF]">
+                      {formatCurrency(singleConverted, acc1.currency)}
+                    </span>
+                  </div>
+                )}
+              </div>
+
+              {payingItem.type === 'EXPENSE' && accounts.length >= 2 && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    const next = !splitPay;
+                    setSplitPay(next);
+                    setPayError(null);
+                    if (next && acc1) {
+                      const init1 = computeInitialSplitAmount1(payingItem, payAccountId);
+                      setPayAmount1(init1);
+                      const targetAcc2 =
+                        payAccount2Id && payAccount2Id !== payAccountId
+                          ? payAccount2Id
+                          : (accounts.find((a) => a.id !== payAccountId)?.id ?? '');
+                      setPayAccount2Id(targetAcc2);
+                      recalcSplitSecond(payAccountId, init1, targetAcc2);
+                    }
+                  }}
+                  className={`w-full flex items-center justify-between rounded-[10px] border px-3.5 py-2 text-xs transition-colors ${
+                    splitPay
+                      ? 'border-[#2DD4BF]/40 bg-[#2DD4BF]/10 text-[#2DD4BF]'
+                      : 'hairline bg-[#111214] text-[#A1A6B0] hover:text-[#F4F4F5]'
+                  }`}
+                >
+                  <span className="inline-flex items-center gap-2 font-medium">
+                    <Split className="h-3.5 w-3.5" strokeWidth={1.6} />
+                    Dividir pago en 2 cuentas (pago mixto)
+                  </span>
+                  <span className="text-[11px]">{splitPay ? 'Activo' : 'Opcional'}</span>
+                </button>
+              )}
+
+              <div className="space-y-1.5">
+                <label className="block text-xs text-[#A1A6B0]">
+                  {splitPay ? 'Cuenta 1' : 'Cuenta'}
+                </label>
+                <select
+                  required
+                  value={payAccountId}
+                  onChange={(e) => {
+                    const nextId = e.target.value;
+                    setPayAccountId(nextId);
+                    setPayError(null);
+                    if (splitPay) {
+                      let next2 = payAccount2Id;
+                      if (next2 === nextId) {
+                        next2 = accounts.find((a) => a.id !== nextId)?.id ?? '';
+                        setPayAccount2Id(next2);
+                      }
+                      const nextAmt1 = computeInitialSplitAmount1(payingItem, nextId);
+                      setPayAmount1(nextAmt1);
+                      recalcSplitSecond(nextId, nextAmt1, next2);
+                    }
+                  }}
+                  className="w-full rounded-[10px] border hairline bg-[#111214] px-3 py-2 text-sm text-[#F4F4F5] outline-none focus:border-[#2DD4BF]/60"
+                >
+                  {accounts.map((a) => (
+                    <option key={a.id} value={a.id}>
+                      {a.name} ({a.currency}) — Disp: {formatCurrency(balanceMap.get(a.id) ?? 0, a.currency)}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              {splitPay && (
+                <>
+                  <div
+                    className={
+                      acc1 && acc1.currency !== payingItem.currency ? 'grid grid-cols-2 gap-3' : ''
+                    }
+                  >
+                    <div className="space-y-1.5">
+                      <label className="block text-xs text-[#A1A6B0]">
+                        Monto en {acc1?.currency ?? 'Cuenta 1'}
+                      </label>
+                      <input
+                        type="number"
+                        step="0.01"
+                        min="0.01"
+                        required
+                        value={payAmount1}
+                        onChange={(e) => {
+                          setPayAmount1(e.target.value);
+                          setPayError(null);
+                          recalcSplitSecond(payAccountId, e.target.value, payAccount2Id);
+                        }}
+                        className="w-full rounded-[10px] border hairline bg-[#111214] px-3 py-2 font-mono text-sm text-[#F4F4F5] outline-none focus:border-[#2DD4BF]/60"
+                      />
+                    </div>
+
+                    {acc1 && acc1.currency !== payingItem.currency && (
+                      <div className="space-y-1.5">
+                        <label className="block text-xs text-[#2DD4BF]">
+                          Equivalente ({payingItem.currency})
+                        </label>
+                        <input
+                          type="number"
+                          step="0.01"
+                          min="0.01"
+                          value={
+                            Number(payAmount1) > 0
+                              ? String(
+                                  convertCurrency(
+                                    Number(payAmount1),
+                                    acc1.currency,
+                                    payingItem.currency,
+                                    usdToVesRate
+                                  )
+                                )
+                              : ''
+                          }
+                          onChange={(e) => {
+                            const valInItem = Number(e.target.value);
+                            setPayError(null);
+                            if (valInItem > 0) {
+                              const inAcc1 = String(
+                                convertCurrency(
+                                  valInItem,
+                                  payingItem.currency,
+                                  acc1.currency,
+                                  usdToVesRate
+                                )
+                              );
+                              setPayAmount1(inAcc1);
+                              recalcSplitSecond(payAccountId, inAcc1, payAccount2Id);
+                            } else {
+                              setPayAmount1('');
+                              recalcSplitSecond(payAccountId, '0', payAccount2Id);
+                            }
+                          }}
+                          className="w-full rounded-[10px] border border-[#2DD4BF]/40 bg-[#111214] px-3 py-2 font-mono text-sm text-[#F4F4F5] outline-none focus:border-[#2DD4BF]"
+                        />
+                      </div>
+                    )}
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <label className="block text-xs text-[#A1A6B0]">Cuenta 2 (resto)</label>
+                    <select
+                      required
+                      value={payAccount2Id}
+                      onChange={(e) => {
+                        setPayAccount2Id(e.target.value);
+                        setPayError(null);
+                        recalcSplitSecond(payAccountId, payAmount1, e.target.value);
+                      }}
+                      className="w-full rounded-[10px] border hairline bg-[#111214] px-3 py-2 text-sm text-[#F4F4F5] outline-none focus:border-[#2DD4BF]/60"
+                    >
+                      {accounts
+                        .filter((a) => a.id !== payAccountId)
+                        .map((a) => (
+                          <option key={a.id} value={a.id}>
+                            {a.name} ({a.currency}) — Disp:{' '}
+                            {formatCurrency(balanceMap.get(a.id) ?? 0, a.currency)}
+                          </option>
+                        ))}
+                    </select>
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <label className="block text-xs text-[#A1A6B0]">
+                      Monto desde {acc2?.name ?? 'Cuenta 2'} ({acc2?.currency ?? ''})
+                    </label>
+                    <input
+                      type="number"
+                      step="0.01"
+                      min="0.01"
+                      required
+                      value={payAmount2}
+                      onChange={(e) => {
+                        setPayAmount2(e.target.value);
+                        setPayError(null);
+                      }}
+                      className="w-full rounded-[10px] border hairline bg-[#111214] px-3 py-2 font-mono text-sm text-[#F4F4F5] outline-none focus:border-[#2DD4BF]/60"
+                    />
+                  </div>
+                </>
+              )}
+
+              {(hasInsufficient || payError) && (
+                <div className="rounded-[10px] border border-rose-500/25 bg-rose-500/10 px-3.5 py-2.5 text-xs text-rose-300">
+                  {payError ??
+                    (insufficientSingle && acc1
+                      ? `Saldo insuficiente en ${acc1.name} (disponible: ${formatCurrency(bal1, acc1.currency)}, requerido: ${formatCurrency(singleConverted, acc1.currency)}).`
+                      : insufficientSplit1 && acc1
+                        ? `Saldo insuficiente en ${acc1.name} (disponible: ${formatCurrency(bal1, acc1.currency)}).`
+                        : acc2
+                          ? `Saldo insuficiente en ${acc2.name} (disponible: ${formatCurrency(bal2, acc2.currency)}).`
+                          : 'Saldo insuficiente.')}
+                </div>
+              )}
+
+              <button
+                type="submit"
+                disabled={hasInsufficient}
+                className="w-full rounded-[10px] bg-[#F4F4F5] hover:bg-white disabled:opacity-45 disabled:cursor-not-allowed py-2.5 text-sm font-medium text-[#111214] transition-colors"
+              >
+                {splitPay ? 'Confirmar pago dividido' : 'Confirmar registro'}
+              </button>
+            </form>
+          );
+        })()}
       </ModalShell>
+
+      <ConfirmModal
+        open={Boolean(deletingId)}
+        title="¿Eliminar este pago recurrente?"
+        description="Dejará de aparecer en tus compromisos fijos mensuales. Los movimientos ya registrados no se borrarán."
+        confirmLabel="Eliminar recurrente"
+        onConfirm={confirmDelete}
+        onCancel={() => setDeletingId(null)}
+      />
     </div>
   );
 }

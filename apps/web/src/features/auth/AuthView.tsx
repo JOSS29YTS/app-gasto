@@ -1,26 +1,55 @@
 import { useState } from 'react';
 import { motion } from 'framer-motion';
-import { Wallet, Cloud, WifiOff, ArrowRight, Loader2 } from 'lucide-react';
+import {
+  Wallet,
+  Cloud,
+  WifiOff,
+  ArrowRight,
+  ArrowLeft,
+  Loader2,
+  Eye,
+  EyeOff,
+  KeyRound,
+  Mail,
+  CheckCircle2,
+} from 'lucide-react';
 import { authApi } from '../../lib/api';
 import { useAppStore } from '../../store/useAppStore';
 import { seedDefaultCategoriesIfNeeded } from '../../db/database';
 import { syncNow } from '../../db/syncEngine';
 import { EASE_EXACT } from '../../components/MotionPrimitives';
 
+type AuthMode = 'login' | 'register' | 'forgot-request' | 'forgot-verify';
+
 export function AuthView() {
-  const [isRegister, setIsRegister] = useState(false);
+  const [authMode, setAuthMode] = useState<AuthMode>('login');
   const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [resetCode, setResetCode] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+
+  const isRegister = authMode === 'register';
+  const isForgot = authMode === 'forgot-request' || authMode === 'forgot-verify';
 
   const setSession = useAppStore((s) => s.setSession);
   const enterLocalMode = useAppStore((s) => s.enterLocalMode);
 
+  function switchMode(next: AuthMode) {
+    setAuthMode(next);
+    setError(null);
+    setNotice(null);
+    setShowPassword(false);
+  }
+
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     setError(null);
+    setNotice(null);
     setLoading(true);
     try {
       const res = isRegister
@@ -32,10 +61,52 @@ export function AuthView() {
           });
 
       setSession(res.user, res.accessToken, res.refreshToken);
-      await seedDefaultCategoriesIfNeeded();
       await syncNow();
+      await seedDefaultCategoriesIfNeeded();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'No se pudo conectar con el servidor');
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function handleRequestResetCode(e: React.FormEvent) {
+    e.preventDefault();
+    setError(null);
+    setNotice(null);
+    setLoading(true);
+    try {
+      const res = await authApi.forgotPassword(email);
+      setNotice(res.message);
+      setResetCode('');
+      setNewPassword('');
+      setAuthMode('forgot-verify');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'No se pudo enviar el código');
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function handleResetPassword(e: React.FormEvent) {
+    e.preventDefault();
+    setError(null);
+    setNotice(null);
+    setLoading(true);
+    try {
+      await authApi.resetPassword({
+        email,
+        code: resetCode.trim(),
+        newPassword,
+      });
+      setPassword('');
+      setResetCode('');
+      setNewPassword('');
+      setShowPassword(false);
+      setAuthMode('login');
+      setNotice('Contraseña actualizada. Ya puedes iniciar sesión.');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'No se pudo restablecer la contraseña');
     } finally {
       setLoading(false);
     }
@@ -57,7 +128,7 @@ export function AuthView() {
           <span className="text-sm font-semibold text-[#F4F4F5]">App Gasto</span>
         </div>
 
-        <div className="max-w-md space-y-8">
+        <div className="mx-auto w-full max-w-md space-y-8">
           <div className="space-y-3">
             <h1 className="text-3xl font-semibold tracking-tight text-[#F4F4F5] leading-snug">
               Control exacto de tus cuentas, tarjetas y deudas en USD y Bs.
@@ -123,117 +194,295 @@ export function AuthView() {
               <span className="text-sm font-semibold text-[#F4F4F5]">App Gasto</span>
             </div>
             <h2 className="text-xl font-semibold text-[#F4F4F5]">
-              {isRegister ? 'Crear cuenta' : 'Iniciar sesión'}
+              {authMode === 'register'
+                ? 'Crear cuenta'
+                : authMode === 'forgot-request'
+                  ? 'Recuperar contraseña'
+                  : authMode === 'forgot-verify'
+                    ? 'Ingresa tu código'
+                    : 'Iniciar sesión'}
             </h2>
             <p className="text-xs text-[#A1A6B0]">
-              {isRegister
+              {authMode === 'register'
                 ? 'Sincroniza tus finanzas entre web, escritorio y teléfono'
-                : 'Ingresa para sincronizar tus cuentas y movimientos'}
+                : authMode === 'forgot-request'
+                  ? 'Te enviaremos un código de 6 dígitos a tu correo para crear una nueva contraseña'
+                  : authMode === 'forgot-verify'
+                    ? `Revisa tu correo (${email}) e ingresa el código de 6 dígitos`
+                    : 'Ingresa para sincronizar tus cuentas y movimientos'}
             </p>
           </div>
 
-          {/* Selector modo */}
-          <div className="relative grid grid-cols-2 rounded-xl bg-[#17181B] border hairline p-1 text-xs font-medium">
-            <button
-              type="button"
-              onClick={() => {
-                setIsRegister(false);
-                setError(null);
-              }}
-              className={`relative z-10 rounded-lg py-2 transition-colors ${
-                !isRegister ? 'text-[#F4F4F5]' : 'text-[#6C717C] hover:text-[#A1A6B0]'
-              }`}
-            >
-              {!isRegister && (
-                <motion.div
-                  layoutId="auth-tab"
-                  transition={{ duration: 0.2, ease: EASE_EXACT }}
-                  className="absolute inset-0 rounded-lg bg-[#24262B] border hairline -z-10"
-                />
-              )}
-              Iniciar sesión
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setIsRegister(true);
-                setError(null);
-              }}
-              className={`relative z-10 rounded-lg py-2 transition-colors ${
-                isRegister ? 'text-[#F4F4F5]' : 'text-[#6C717C] hover:text-[#A1A6B0]'
-              }`}
-            >
-              {isRegister && (
-                <motion.div
-                  layoutId="auth-tab"
-                  transition={{ duration: 0.2, ease: EASE_EXACT }}
-                  className="absolute inset-0 rounded-lg bg-[#24262B] border hairline -z-10"
-                />
-              )}
-              Crear cuenta
-            </button>
-          </div>
+          {!isForgot && (
+            /* Selector modo */
+            <div className="relative grid grid-cols-2 rounded-xl bg-[#17181B] border hairline p-1 text-xs font-medium">
+              <button
+                type="button"
+                onClick={() => switchMode('login')}
+                className={`relative z-10 rounded-lg py-2 transition-colors ${
+                  !isRegister ? 'text-[#F4F4F5]' : 'text-[#6C717C] hover:text-[#A1A6B0]'
+                }`}
+              >
+                {!isRegister && (
+                  <motion.div
+                    layoutId="auth-tab"
+                    transition={{ duration: 0.2, ease: EASE_EXACT }}
+                    className="absolute inset-0 rounded-lg bg-[#24262B] border hairline -z-10"
+                  />
+                )}
+                Iniciar sesión
+              </button>
+              <button
+                type="button"
+                onClick={() => switchMode('register')}
+                className={`relative z-10 rounded-lg py-2 transition-colors ${
+                  isRegister ? 'text-[#F4F4F5]' : 'text-[#6C717C] hover:text-[#A1A6B0]'
+                }`}
+              >
+                {isRegister && (
+                  <motion.div
+                    layoutId="auth-tab"
+                    transition={{ duration: 0.2, ease: EASE_EXACT }}
+                    className="absolute inset-0 rounded-lg bg-[#24262B] border hairline -z-10"
+                  />
+                )}
+                Crear cuenta
+              </button>
+            </div>
+          )}
 
-          <form onSubmit={handleSubmit} className="space-y-4">
-            {isRegister && (
+          {authMode === 'forgot-request' ? (
+            <form onSubmit={handleRequestResetCode} className="space-y-4">
               <div className="space-y-1.5">
-                <label className="block text-xs text-[#A1A6B0]">Nombre</label>
+                <label className="block text-xs text-[#A1A6B0]">Correo electrónico</label>
                 <input
-                  type="text"
+                  type="email"
                   required
-                  value={fullName}
-                  onChange={(e) => setFullName(e.target.value)}
-                  placeholder="Alejandro"
+                  autoComplete="email"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  placeholder="correo@ejemplo.com"
                   className="w-full rounded-[10px] border hairline bg-[#17181B] px-3.5 py-2.5 text-sm text-[#F4F4F5] placeholder:text-[#6C717C] focus:border-[#2DD4BF]/60 outline-none transition-colors"
                 />
               </div>
-            )}
 
-            <div className="space-y-1.5">
-              <label className="block text-xs text-[#A1A6B0]">Correo electrónico</label>
-              <input
-                type="email"
-                required
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                placeholder="correo@ejemplo.com"
-                className="w-full rounded-[10px] border hairline bg-[#17181B] px-3.5 py-2.5 text-sm text-[#F4F4F5] placeholder:text-[#6C717C] focus:border-[#2DD4BF]/60 outline-none transition-colors"
-              />
-            </div>
-
-            <div className="space-y-1.5">
-              <label className="block text-xs text-[#A1A6B0]">Contraseña</label>
-              <input
-                type="password"
-                required
-                minLength={6}
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                placeholder="Mínimo 6 caracteres"
-                className="w-full rounded-[10px] border hairline bg-[#17181B] px-3.5 py-2.5 text-sm text-[#F4F4F5] placeholder:text-[#6C717C] focus:border-[#2DD4BF]/60 outline-none transition-colors"
-              />
-            </div>
-
-            {error && (
-              <div className="rounded-[10px] border border-rose-500/25 bg-rose-500/10 px-3.5 py-2.5 text-xs text-rose-300">
-                {error}
-              </div>
-            )}
-
-            <motion.button
-              whileTap={{ scale: 0.985 }}
-              type="submit"
-              disabled={loading}
-              className="w-full flex items-center justify-center gap-2 rounded-[10px] bg-[#F4F4F5] hover:bg-white disabled:opacity-60 py-2.5 text-sm font-medium text-[#111214] transition-colors"
-            >
-              {loading ? (
-                <Loader2 className="h-4 w-4 animate-spin" strokeWidth={1.5} />
-              ) : (
-                <Cloud className="h-4 w-4" strokeWidth={1.5} />
+              {error && (
+                <div className="rounded-[10px] border border-rose-500/25 bg-rose-500/10 px-3.5 py-2.5 text-xs text-rose-300">
+                  {error}
+                </div>
               )}
-              {isRegister ? 'Crear cuenta y sincronizar' : 'Entrar'}
-            </motion.button>
-          </form>
+
+              <motion.button
+                whileTap={{ scale: 0.985 }}
+                type="submit"
+                disabled={loading}
+                className="w-full flex items-center justify-center gap-2 rounded-[10px] bg-[#F4F4F5] hover:bg-white disabled:opacity-60 py-2.5 text-sm font-medium text-[#111214] transition-colors"
+              >
+                {loading ? (
+                  <Loader2 className="h-4 w-4 animate-spin" strokeWidth={1.5} />
+                ) : (
+                  <Mail className="h-4 w-4" strokeWidth={1.5} />
+                )}
+                Enviar código de 6 dígitos
+              </motion.button>
+
+              <button
+                type="button"
+                onClick={() => switchMode('login')}
+                className="w-full flex items-center justify-center gap-1.5 py-1.5 text-xs text-[#A1A6B0] hover:text-[#F4F4F5] transition-colors"
+              >
+                <ArrowLeft className="h-3.5 w-3.5" strokeWidth={1.5} />
+                Volver a iniciar sesión
+              </button>
+            </form>
+          ) : authMode === 'forgot-verify' ? (
+            <form onSubmit={handleResetPassword} className="space-y-4">
+              {notice && (
+                <div className="rounded-[10px] border border-[#2DD4BF]/25 bg-[#2DD4BF]/10 px-3.5 py-2.5 text-xs text-[#2DD4BF] flex items-start gap-2">
+                  <CheckCircle2 className="h-4 w-4 shrink-0 mt-0.5" strokeWidth={1.5} />
+                  <span>{notice}</span>
+                </div>
+              )}
+
+              <div className="space-y-1.5">
+                <label className="block text-xs text-[#A1A6B0]">Código de 6 dígitos</label>
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  pattern="\d{6}"
+                  maxLength={6}
+                  required
+                  autoComplete="one-time-code"
+                  value={resetCode}
+                  onChange={(e) => setResetCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                  placeholder="000000"
+                  className="w-full rounded-[10px] border hairline bg-[#17181B] px-3.5 py-2.5 text-center font-mono text-lg tracking-[0.35em] text-[#F4F4F5] placeholder:text-[#6C717C] focus:border-[#2DD4BF]/60 outline-none transition-colors"
+                />
+              </div>
+
+              <div className="space-y-1.5">
+                <label className="block text-xs text-[#A1A6B0]">Nueva contraseña</label>
+                <div className="relative">
+                  <input
+                    type={showPassword ? 'text' : 'password'}
+                    required
+                    minLength={8}
+                    autoComplete="new-password"
+                    value={newPassword}
+                    onChange={(e) => setNewPassword(e.target.value)}
+                    placeholder="Mínimo 8 caracteres"
+                    className="w-full rounded-[10px] border hairline bg-[#17181B] pl-3.5 pr-10 py-2.5 text-sm text-[#F4F4F5] placeholder:text-[#6C717C] focus:border-[#2DD4BF]/60 outline-none transition-colors"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowPassword((prev) => !prev)}
+                    aria-label={showPassword ? 'Ocultar contraseña' : 'Mostrar contraseña'}
+                    className="absolute inset-y-0 right-0 flex items-center px-3 text-[#6C717C] hover:text-[#F4F4F5] transition-colors"
+                  >
+                    {showPassword ? (
+                      <EyeOff className="h-4 w-4" strokeWidth={1.5} />
+                    ) : (
+                      <Eye className="h-4 w-4" strokeWidth={1.5} />
+                    )}
+                  </button>
+                </div>
+              </div>
+
+              {error && (
+                <div className="rounded-[10px] border border-rose-500/25 bg-rose-500/10 px-3.5 py-2.5 text-xs text-rose-300">
+                  {error}
+                </div>
+              )}
+
+              <motion.button
+                whileTap={{ scale: 0.985 }}
+                type="submit"
+                disabled={loading || resetCode.length !== 6}
+                className="w-full flex items-center justify-center gap-2 rounded-[10px] bg-[#F4F4F5] hover:bg-white disabled:opacity-60 py-2.5 text-sm font-medium text-[#111214] transition-colors"
+              >
+                {loading ? (
+                  <Loader2 className="h-4 w-4 animate-spin" strokeWidth={1.5} />
+                ) : (
+                  <KeyRound className="h-4 w-4" strokeWidth={1.5} />
+                )}
+                Cambiar contraseña
+              </motion.button>
+
+              <div className="flex items-center justify-between pt-1 text-xs">
+                <button
+                  type="button"
+                  onClick={() => switchMode('forgot-request')}
+                  className="text-[#A1A6B0] hover:text-[#F4F4F5] transition-colors"
+                >
+                  Reenviar código
+                </button>
+                <button
+                  type="button"
+                  onClick={() => switchMode('login')}
+                  className="inline-flex items-center gap-1 text-[#A1A6B0] hover:text-[#F4F4F5] transition-colors"
+                >
+                  <ArrowLeft className="h-3.5 w-3.5" strokeWidth={1.5} />
+                  Iniciar sesión
+                </button>
+              </div>
+            </form>
+          ) : (
+            <form onSubmit={handleSubmit} className="space-y-4">
+              {notice && (
+                <div className="rounded-[10px] border border-[#2DD4BF]/25 bg-[#2DD4BF]/10 px-3.5 py-2.5 text-xs text-[#2DD4BF] flex items-start gap-2">
+                  <CheckCircle2 className="h-4 w-4 shrink-0 mt-0.5" strokeWidth={1.5} />
+                  <span>{notice}</span>
+                </div>
+              )}
+
+              {isRegister && (
+                <div className="space-y-1.5">
+                  <label className="block text-xs text-[#A1A6B0]">Nombre</label>
+                  <input
+                    type="text"
+                    required
+                    autoComplete="name"
+                    value={fullName}
+                    onChange={(e) => setFullName(e.target.value)}
+                    placeholder="Alejandro"
+                    className="w-full rounded-[10px] border hairline bg-[#17181B] px-3.5 py-2.5 text-sm text-[#F4F4F5] placeholder:text-[#6C717C] focus:border-[#2DD4BF]/60 outline-none transition-colors"
+                  />
+                </div>
+              )}
+
+              <div className="space-y-1.5">
+                <label className="block text-xs text-[#A1A6B0]">Correo electrónico</label>
+                <input
+                  type="email"
+                  required
+                  autoComplete="email"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  placeholder="correo@ejemplo.com"
+                  className="w-full rounded-[10px] border hairline bg-[#17181B] px-3.5 py-2.5 text-sm text-[#F4F4F5] placeholder:text-[#6C717C] focus:border-[#2DD4BF]/60 outline-none transition-colors"
+                />
+              </div>
+
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between">
+                  <label className="block text-xs text-[#A1A6B0]">Contraseña</label>
+                  {!isRegister && (
+                    <button
+                      type="button"
+                      onClick={() => switchMode('forgot-request')}
+                      className="text-xs text-[#2DD4BF] hover:text-[#5EEAD4] transition-colors"
+                    >
+                      ¿Olvidaste tu contraseña?
+                    </button>
+                  )}
+                </div>
+                <div className="relative">
+                  <input
+                    type={showPassword ? 'text' : 'password'}
+                    required
+                    minLength={isRegister ? 8 : 1}
+                    autoComplete={isRegister ? 'new-password' : 'current-password'}
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    placeholder={isRegister ? 'Mínimo 8 caracteres' : 'Tu contraseña'}
+                    className="w-full rounded-[10px] border hairline bg-[#17181B] pl-3.5 pr-10 py-2.5 text-sm text-[#F4F4F5] placeholder:text-[#6C717C] focus:border-[#2DD4BF]/60 outline-none transition-colors"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowPassword((prev) => !prev)}
+                    aria-label={showPassword ? 'Ocultar contraseña' : 'Mostrar contraseña'}
+                    className="absolute inset-y-0 right-0 flex items-center px-3 text-[#6C717C] hover:text-[#F4F4F5] transition-colors"
+                  >
+                    {showPassword ? (
+                      <EyeOff className="h-4 w-4" strokeWidth={1.5} />
+                    ) : (
+                      <Eye className="h-4 w-4" strokeWidth={1.5} />
+                    )}
+                  </button>
+                </div>
+              </div>
+
+              {error && (
+                <div className="rounded-[10px] border border-rose-500/25 bg-rose-500/10 px-3.5 py-2.5 text-xs text-rose-300">
+                  {error}
+                </div>
+              )}
+
+              <motion.button
+                whileTap={{ scale: 0.985 }}
+                type="submit"
+                disabled={loading}
+                className="w-full flex items-center justify-center gap-2 rounded-[10px] bg-[#F4F4F5] hover:bg-white disabled:opacity-60 py-2.5 text-sm font-medium text-[#111214] transition-colors"
+              >
+                {loading ? (
+                  <Loader2 className="h-4 w-4 animate-spin" strokeWidth={1.5} />
+                ) : (
+                  <Cloud className="h-4 w-4" strokeWidth={1.5} />
+                )}
+                {isRegister ? 'Crear cuenta y sincronizar' : 'Entrar'}
+              </motion.button>
+            </form>
+          )}
 
           <div className="relative py-1">
             <div className="absolute inset-0 flex items-center">

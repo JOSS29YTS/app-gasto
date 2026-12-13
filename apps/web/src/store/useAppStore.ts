@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
+import type { TransactionDTO } from '@app-gasto/shared';
 
 export interface AuthUser {
   id: string;
@@ -33,7 +34,9 @@ interface AppState {
   usdToVesRate: number;
 
   activeTab: NavTab;
+  txAccountFilter: string;
   quickTxOpen: boolean;
+  editingTx: TransactionDTO | null;
   syncStatus: SyncStatus;
   lastSyncAt: string | null;
   syncError: string | null;
@@ -54,7 +57,10 @@ interface AppState {
   }) => void;
 
   setActiveTab: (tab: NavTab) => void;
+  setTxAccountFilter: (accountId: string) => void;
+  openAccountTransactions: (accountId: string) => void;
   setQuickTxOpen: (open: boolean) => void;
+  openEditTx: (tx: TransactionDTO) => void;
   setSyncState: (status: SyncStatus, error?: string | null, lastSyncAt?: string) => void;
 }
 
@@ -77,7 +83,9 @@ export const useAppStore = create<AppState>()(
       usdToVesRate: 50,
 
       activeTab: 'dashboard',
+      txAccountFilter: 'ALL',
       quickTxOpen: false,
+      editingTx: null,
       syncStatus: 'idle',
       lastSyncAt: null,
       syncError: null,
@@ -159,7 +167,12 @@ export const useAppStore = create<AppState>()(
         }),
 
       setActiveTab: (activeTab) => set({ activeTab }),
-      setQuickTxOpen: (quickTxOpen) => set({ quickTxOpen }),
+      setTxAccountFilter: (txAccountFilter) => set({ txAccountFilter }),
+      openAccountTransactions: (accountId) =>
+        set({ txAccountFilter: accountId, activeTab: 'transactions' }),
+      setQuickTxOpen: (quickTxOpen) =>
+        set((state) => ({ quickTxOpen, editingTx: quickTxOpen ? state.editingTx : null })),
+      openEditTx: (editingTx) => set({ editingTx, quickTxOpen: true }),
       setSyncState: (syncStatus, syncError = null, lastSyncAt) =>
         set((state) => ({
           syncStatus,

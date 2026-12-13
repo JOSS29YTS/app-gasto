@@ -198,6 +198,7 @@ export async function syncRoutes(app: FastifyInstance) {
           create: {
             id: item.id,
             userId,
+            categoryId: item.categoryId ?? null,
             direction: item.direction,
             personName: item.personName,
             description: item.description,
@@ -211,6 +212,7 @@ export async function syncRoutes(app: FastifyInstance) {
             deletedAt: item.deletedAt ? new Date(item.deletedAt) : null,
           },
           update: {
+            categoryId: item.categoryId ?? null,
             direction: item.direction,
             personName: item.personName,
             description: item.description,

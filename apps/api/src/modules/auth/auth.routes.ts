@@ -3,16 +3,28 @@ import bcrypt from 'bcryptjs';
 import type { FastifyInstance } from 'fastify';
 import {
   DEFAULT_CATEGORIES,
+  forgotPasswordSchema,
   loginSchema,
   refreshTokenSchema,
   registerSchema,
+  resetPasswordSchema,
 } from '@app-gasto/shared';
 import { prisma } from '../../lib/prisma.js';
+import { sendAccountCreatedEmail, sendPasswordResetCodeEmail } from '../../lib/mailer.js';
 
 const REFRESH_TTL_DAYS = 30;
+const RESET_CODE_TTL_MINUTES = 15;
+const MAX_RESET_ATTEMPTS = 5;
 
 function hashToken(token: string): string {
   return crypto.createHash('sha256').update(token).digest('hex');
+}
+
+function safeHashEqual(a: string, b: string): boolean {
+  const bufA = Buffer.from(a, 'utf8');
+  const bufB = Buffer.from(b, 'utf8');
+  if (bufA.length !== bufB.length) return false;
+  return crypto.timingSafeEqual(bufA, bufB);
 }
 
 async function issueTokens(
@@ -82,6 +94,11 @@ export async function authRoutes(app: FastifyInstance) {
     });
 
     const tokens = await issueTokens(app, user);
+
+    void sendAccountCreatedEmail({ to: user.email, fullName: user.fullName }).catch((err) => {
+      app.log.error({ err, email: user.email }, 'No se pudo enviar correo de aviso de registro');
+    });
+
     return reply.status(201).send({ user, ...tokens });
   });
 
@@ -144,6 +161,124 @@ export async function authRoutes(app: FastifyInstance) {
       });
     }
     return reply.send({ ok: true });
+  });
+
+  app.post('/api/v1/auth/forgot-password', async (request, reply) => {
+    const parsed = forgotPasswordSchema.safeParse(request.body);
+    if (!parsed.success) {
+      return reply.status(400).send({ error: 'Ingresa un correo electrónico válido.' });
+    }
+
+    const { email } = parsed.data;
+    const user = await prisma.user.findUnique({
+      where: { email },
+      select: { id: true, email: true, fullName: true },
+    });
+
+    if (!user) {
+      return reply
+        .status(404)
+        .send({ error: 'No existe una cuenta registrada con ese correo.' });
+    }
+
+    const now = new Date();
+    const code = crypto.randomInt(100000, 1000000).toString();
+    const codeHash = hashToken(`${user.id}:${code}`);
+    const expiresAt = new Date(now.getTime() + RESET_CODE_TTL_MINUTES * 60 * 1000);
+
+    await prisma.$transaction([
+      prisma.passwordResetCode.updateMany({
+        where: { userId: user.id, usedAt: null },
+        data: { usedAt: now },
+      }),
+      prisma.passwordResetCode.create({
+        data: {
+          userId: user.id,
+          codeHash,
+          expiresAt,
+        },
+      }),
+    ]);
+
+    try {
+      await sendPasswordResetCodeEmail({
+        to: user.email,
+        fullName: user.fullName,
+        code,
+      });
+    } catch (err) {
+      app.log.error({ err, email: user.email }, 'Error enviando correo de recuperación');
+      return reply
+        .status(500)
+        .send({ error: 'No se pudo enviar el correo de recuperación. Intenta de nuevo.' });
+    }
+
+    return reply.send({
+      ok: true,
+      message: 'Enviamos un código de 6 dígitos a tu correo.',
+    });
+  });
+
+  app.post('/api/v1/auth/reset-password', async (request, reply) => {
+    const parsed = resetPasswordSchema.safeParse(request.body);
+    if (!parsed.success) {
+      const firstIssue = parsed.error.issues[0]?.message ?? 'Datos inválidos.';
+      return reply.status(400).send({ error: firstIssue });
+    }
+
+    const { email, code, newPassword } = parsed.data;
+    const user = await prisma.user.findUnique({
+      where: { email },
+      select: { id: true },
+    });
+
+    if (!user) {
+      return reply.status(400).send({ error: 'Código inválido o expirado.' });
+    }
+
+    const now = new Date();
+    const record = await prisma.passwordResetCode.findFirst({
+      where: {
+        userId: user.id,
+        usedAt: null,
+        expiresAt: { gt: now },
+      },
+      orderBy: { createdAt: 'desc' },
+    });
+
+    if (!record || record.attempts >= MAX_RESET_ATTEMPTS) {
+      return reply
+        .status(400)
+        .send({ error: 'El código expiró o superó los intentos permitidos. Solicita uno nuevo.' });
+    }
+
+    const expectedHash = hashToken(`${user.id}:${code}`);
+    if (!safeHashEqual(expectedHash, record.codeHash)) {
+      await prisma.passwordResetCode.update({
+        where: { id: record.id },
+        data: { attempts: { increment: 1 } },
+      });
+      return reply.status(400).send({ error: 'Código incorrecto. Verifica e intenta de nuevo.' });
+    }
+
+    const passwordHash = await bcrypt.hash(newPassword, 10);
+
+    await prisma.$transaction([
+      prisma.passwordResetCode.update({
+        where: { id: record.id },
+        data: { usedAt: now },
+      }),
+      prisma.user.update({
+        where: { id: user.id },
+        data: { passwordHash },
+      }),
+      prisma.refreshToken.updateMany({
+        where: { userId: user.id, revokedAt: null },
+        data: { revokedAt: now },
+      }),
+    ]);
+
+    return reply.send({ ok: true, message: 'Contraseña actualizada correctamente.' });
   });
 
   app.get('/api/v1/auth/me', { preHandler: [app.authenticate] }, async (request, reply) => {

@@ -75,34 +75,45 @@ class AppGastoDatabase extends Dexie {
 
 export const db = new AppGastoDatabase();
 
+let seedCategoriesPromise: Promise<void> | null = null;
+
 export async function seedDefaultCategoriesIfNeeded(): Promise<void> {
-  const count = await db.categories.count();
-  if (count > 0) return;
+  if (seedCategoriesPromise) return seedCategoriesPromise;
 
-  const now = new Date().toISOString();
-  const items: CategoryDTO[] = DEFAULT_CATEGORIES.map((cat) => ({
-    id: crypto.randomUUID(),
-    name: cat.name,
-    type: cat.type,
-    icon: cat.icon,
-    color: cat.color,
-    isDefault: true,
-    createdAt: now,
-    updatedAt: now,
-    deletedAt: null,
-  }));
+  seedCategoriesPromise = (async () => {
+    const now = new Date().toISOString();
 
-  await db.transaction('rw', db.categories, db.syncOutbox, async () => {
-    await db.categories.bulkPut(items);
-    await db.syncOutbox.bulkPut(
-      items.map((c) => ({
-        key: `categories:${c.id}`,
-        entityType: 'categories',
-        entityId: c.id,
+    await db.transaction('rw', db.categories, db.syncOutbox, async () => {
+      const existingActive = await db.categories.filter((c) => !c.deletedAt).count();
+      if (existingActive > 0) return;
+
+      const items: CategoryDTO[] = DEFAULT_CATEGORIES.map((cat) => ({
+        id: crypto.randomUUID(),
+        name: cat.name,
+        type: cat.type,
+        icon: cat.icon,
+        color: cat.color,
+        isDefault: true,
+        createdAt: now,
         updatedAt: now,
-      }))
-    );
+        deletedAt: null,
+      }));
+
+      await db.categories.bulkPut(items);
+      await db.syncOutbox.bulkPut(
+        items.map((c) => ({
+          key: `categories:${c.id}`,
+          entityType: 'categories',
+          entityId: c.id,
+          updatedAt: now,
+        }))
+      );
+    });
+  })().finally(() => {
+    seedCategoriesPromise = null;
   });
+
+  return seedCategoriesPromise;
 }
 
 export async function clearLocalUserData(): Promise<void> {

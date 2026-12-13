@@ -23,6 +23,17 @@
     font-family: var(--font-sans);
     background-color: var(--color-canvas);
     color: var(--color-ink-primary);
+    color-scheme: dark;
+  }
+
+  input[type="date"]::-webkit-calendar-picker-indicator {
+    cursor: pointer;
+    opacity: 0.75;
+    transition: opacity 150ms ease;
+  }
+
+  input[type="date"]::-webkit-calendar-picker-indicator:hover {
+    opacity: 1;
   }
 
   button,
