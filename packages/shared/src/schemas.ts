@@ -13,7 +13,7 @@ export const RecurringFrequencyEnum = z.enum(['WEEKLY', 'BIWEEKLY', 'MONTHLY', '
 // Auth
 export const registerSchema = z.object({
   email: z.string().email('Correo inválido').toLowerCase().trim(),
-  password: z.string().min(6, 'La contraseña debe tener al menos 6 caracteres'),
+  password: z.string().min(8, 'La contraseña debe tener al menos 8 caracteres'),
   fullName: z.string().min(2, 'Ingresa tu nombre').max(80).trim(),
   primaryCurrency: CurrencyEnum.default('USD'),
   secondaryCurrency: CurrencyEnum.default('VES'),
@@ -27,6 +27,16 @@ export const loginSchema = z.object({
 
 export const refreshTokenSchema = z.object({
   refreshToken: z.string().min(10),
+});
+
+export const forgotPasswordSchema = z.object({
+  email: z.string().email('Correo inválido').toLowerCase().trim(),
+});
+
+export const resetPasswordSchema = z.object({
+  email: z.string().email('Correo inválido').toLowerCase().trim(),
+  code: z.string().trim().regex(/^\d{6}$/, 'El código debe tener 6 dígitos'),
+  newPassword: z.string().min(8, 'La contraseña debe tener al menos 8 caracteres'),
 });
 
 // Entities (Sync-ready with client UUIDs and soft deletes)
@@ -99,6 +109,7 @@ export const transactionSchema = z.object({
 
 export const debtSchema = z.object({
   id: z.string().uuid(),
+  categoryId: z.string().uuid().nullable().optional(),
   direction: DebtDirectionEnum,
   personName: z.string().min(1).max(100),
   description: z.string().min(1).max(200),
