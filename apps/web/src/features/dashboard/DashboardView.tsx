@@ -381,7 +381,9 @@ export function DashboardView() {
                   dataKey="label"
                   axisLine={false}
                   tickLine={false}
-                  tick={{ fill: '#6C717C', fontSize: 11, fontFamily: 'JetBrains Mono' }}
+                  interval="preserveStartEnd"
+                  minTickGap={12}
+                  tick={{ fill: '#6C717C', fontSize: 10, fontFamily: 'JetBrains Mono' }}
                 />
                 <YAxis
                   axisLine={false}

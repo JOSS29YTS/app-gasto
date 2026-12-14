@@ -96,7 +96,7 @@ export function App() {
   return (
     <div className="min-h-screen bg-[#111214] text-[#F4F4F5] flex flex-col">
       {/* Barra superior limpia (sin sidebar lateral) */}
-      <header className="sticky top-0 z-30 border-b hairline bg-[#111214]/90 backdrop-blur safe-top">
+      <header className="sticky top-0 z-30 border-b hairline bg-[#111214] safe-top">
         <div className="max-w-[1380px] mx-auto px-3 sm:px-6 h-12 flex items-center justify-between gap-2 sm:gap-3">
           {/* Marca + usuario */}
           <div className="flex items-center gap-2 sm:gap-2.5 min-w-0">

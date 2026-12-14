@@ -111,20 +111,20 @@ export function RateSelector() {
           setManualInput(String(rates.CUSTOM));
           setOpen((v) => !v);
         }}
-        className="inline-flex items-center gap-1.5 sm:gap-2 whitespace-nowrap shrink-0 rounded-[10px] border hairline bg-[#17181B] hover:bg-[#1E2024] px-2 sm:px-3 py-1.5 text-[11px] sm:text-xs transition-colors"
+        className="inline-flex items-center gap-1.5 sm:gap-2 whitespace-nowrap shrink-0 rounded-[10px] border border-white/15 bg-[#1B1D22] hover:bg-[#24272E] px-2.5 sm:px-3 py-1.5 text-xs transition-colors"
         title="Cambiar o actualizar tasa del día"
       >
         <span
-          className="h-1.5 w-1.5 rounded-full shrink-0"
+          className="h-2 w-2 rounded-full shrink-0"
           style={{ backgroundColor: activeMeta.dotColor }}
         />
-        <span className="text-[#A1A6B0] whitespace-nowrap">{activeMeta.short}</span>
-        <span className="font-mono tabular-nums text-[#F4F4F5]">
+        <span className="text-[#D4D7DD] font-medium whitespace-nowrap">{activeMeta.short}</span>
+        <span className="font-mono font-semibold tabular-nums text-white">
           {activeValue.toFixed(2)}
         </span>
         <ChevronDown
-          className={`h-3.5 w-3.5 shrink-0 text-[#6C717C] transition-transform ${open ? 'rotate-180' : ''}`}
-          strokeWidth={1.5}
+          className={`h-3.5 w-3.5 shrink-0 text-[#A1A6B0] transition-transform ${open ? 'rotate-180' : ''}`}
+          strokeWidth={1.75}
         />
       </button>
 
@@ -136,7 +136,7 @@ export function RateSelector() {
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: 4, scale: 0.985 }}
             transition={{ duration: 0.16, ease: EASE_EXACT }}
-            className="fixed inset-x-3 top-14 sm:absolute sm:inset-x-auto sm:right-0 sm:top-auto sm:mt-2 sm:w-[340px] rounded-2xl border hairline-strong bg-[#17181B] p-4 shadow-[0_16px_48px_rgba(0,0,0,0.65)] z-50 space-y-3"
+            className="fixed inset-x-3 top-[calc(3.5rem+env(safe-area-inset-top))] sm:absolute sm:inset-x-auto sm:right-0 sm:top-auto sm:mt-2 sm:w-[340px] rounded-2xl border hairline-strong bg-[#17181B] p-4 shadow-[0_16px_48px_rgba(0,0,0,0.65)] z-50 space-y-3"
           >
             <div className="flex items-center justify-between">
               <div>
