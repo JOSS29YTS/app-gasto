@@ -1,6 +1,6 @@
 const config = {
-  appId: 'com.appgasto.finanzas',
-  appName: 'App Gasto',
+  appId: 'com.kambio.finanzas',
+  appName: 'Kambio',
   webDir: 'dist',
   server: {
     androidScheme: 'https',

@@ -1,7 +1,6 @@
 import { useState } from 'react';
 import { motion } from 'framer-motion';
 import {
-  Wallet,
   Cloud,
   WifiOff,
   ArrowRight,
@@ -127,10 +126,12 @@ export function AuthView({ initialMode = 'login', onBack }: AuthViewProps = {}) 
       {/* Columna izquierda: identidad y vista previa real del producto */}
       <div className="hidden lg:flex flex-col justify-between border-r hairline p-12 bg-[#141518]">
         <div className="flex items-center gap-2.5">
-          <div className="h-8 w-8 rounded-lg bg-[#1E2024] border hairline flex items-center justify-center text-[#2DD4BF]">
-            <Wallet className="h-4 w-4" strokeWidth={1.5} />
-          </div>
-          <span className="text-sm font-semibold text-[#F4F4F5]">App Gasto</span>
+          <img
+            src="/logo.png"
+            alt="Kambio"
+            className="h-8 w-8 rounded-lg border hairline object-cover"
+          />
+          <span className="text-sm font-semibold text-[#F4F4F5]">Kambio</span>
         </div>
 
         <div className="mx-auto w-full max-w-md space-y-8">
@@ -203,10 +204,12 @@ export function AuthView({ initialMode = 'login', onBack }: AuthViewProps = {}) 
               </button>
             )}
             <div className="flex items-center gap-2 lg:hidden mb-4">
-              <div className="h-8 w-8 rounded-lg bg-[#1E2024] border hairline flex items-center justify-center text-[#2DD4BF]">
-                <Wallet className="h-4 w-4" strokeWidth={1.5} />
-              </div>
-              <span className="text-sm font-semibold text-[#F4F4F5]">App Gasto</span>
+              <img
+                src="/logo.png"
+                alt="Kambio"
+                className="h-8 w-8 rounded-lg border hairline object-cover"
+              />
+              <span className="text-sm font-semibold text-[#F4F4F5]">Kambio</span>
             </div>
             <h2 className="text-xl font-semibold text-[#F4F4F5]">
               {authMode === 'register'

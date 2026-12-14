@@ -17,7 +17,7 @@ import { toLocalDateInputValue } from '../lib/dates';
 import { ModalShell } from './MotionPrimitives';
 
 interface BackupPayload {
-  app: 'app-gasto';
+  app: 'kambio' | 'app-gasto';
   version: 1;
   exportedAt: string;
   data: {
@@ -83,7 +83,7 @@ export function BackupModal({ open, onClose }: BackupModalProps) {
       ]);
 
       const payload: BackupPayload = {
-        app: 'app-gasto',
+        app: 'kambio',
         version: 1,
         exportedAt: new Date().toISOString(),
         data: {
@@ -102,7 +102,7 @@ export function BackupModal({ open, onClose }: BackupModalProps) {
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = `app-gasto-respaldo-${toLocalDateInputValue()}.json`;
+      a.download = `kambio-respaldo-${toLocalDateInputValue()}.json`;
       document.body.appendChild(a);
       a.click();
       a.remove();
@@ -130,8 +130,12 @@ export function BackupModal({ open, onClose }: BackupModalProps) {
       const raw = await file.text();
       const parsed = JSON.parse(raw) as Partial<BackupPayload>;
 
-      if (parsed.app !== 'app-gasto' || !parsed.data || typeof parsed.data !== 'object') {
-        throw new Error('Este archivo no es un respaldo válido de App Gasto.');
+      if (
+        (parsed.app !== 'kambio' && parsed.app !== 'app-gasto') ||
+        !parsed.data ||
+        typeof parsed.data !== 'object'
+      ) {
+        throw new Error('Este archivo no es un respaldo válido de Kambio.');
       }
 
       const d = parsed.data;

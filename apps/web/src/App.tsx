@@ -1,6 +1,6 @@
 import { lazy, Suspense, useEffect, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { Cloud, CloudOff, Download, LogOut, RefreshCw, Wallet } from 'lucide-react';
+import { Cloud, CloudOff, Download, LogOut, RefreshCw } from 'lucide-react';
 import { db, clearLocalUserData, seedDefaultCategoriesIfNeeded } from './db/database';
 import { syncNow } from './db/syncEngine';
 import { authApi } from './lib/api';
@@ -96,16 +96,18 @@ export function App() {
   return (
     <div className="min-h-screen bg-[#111214] text-[#F4F4F5] flex flex-col">
       {/* Barra superior limpia (sin sidebar lateral) */}
-      <header className="sticky top-0 z-30 border-b hairline bg-[#111214]/90 backdrop-blur">
+      <header className="sticky top-0 z-30 border-b hairline bg-[#111214]/90 backdrop-blur safe-top">
         <div className="max-w-[1380px] mx-auto px-3 sm:px-6 h-12 flex items-center justify-between gap-2 sm:gap-3">
           {/* Marca + usuario */}
           <div className="flex items-center gap-2 sm:gap-2.5 min-w-0">
-            <div className="h-8 w-8 rounded-lg bg-[#17181B] border hairline text-[#2DD4BF] flex items-center justify-center shrink-0">
-              <Wallet className="h-4 w-4" strokeWidth={1.5} />
-            </div>
+            <img
+              src="/logo.png"
+              alt="Kambio"
+              className="h-8 w-8 rounded-lg border hairline object-cover shrink-0"
+            />
             <div className="min-w-0">
               <span className="text-[13px] sm:text-sm font-semibold text-[#F4F4F5] block leading-tight whitespace-nowrap truncate">
-                App Gasto
+                Kambio
               </span>
               <span className="hidden sm:block text-[11px] text-[#6C717C] truncate sm:max-w-[220px]">
                 {user?.fullName ?? 'Usuario'}

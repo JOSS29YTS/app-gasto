@@ -10,7 +10,7 @@ function getSmtpConfig() {
   const host = process.env.SMTP_HOST?.trim() || 'smtp.gmail.com';
   const port = Number(process.env.SMTP_PORT || 465);
   const secure = process.env.SMTP_SECURE ? process.env.SMTP_SECURE === 'true' : port === 465;
-  const from = process.env.EMAIL_FROM?.trim() || `App Gasto <${user}>`;
+  const from = process.env.EMAIL_FROM?.trim() || `Kambio <${user}>`;
 
   return { user, pass, host, port, secure, from };
 }
@@ -58,15 +58,15 @@ export async function sendAccountCreatedEmail(params: {
   await mailer.transporter.sendMail({
     from: mailer.from,
     to: params.to,
-    subject: 'Tu cuenta en App Gasto ha sido creada',
-    text: `Hola ${params.fullName},\n\nTe avisamos que se acaba de crear una cuenta en App Gasto usando este correo electrónico (${params.to}).\n\nYa puedes sincronizar tus cuentas, tarjetas, gastos y deudas entre tus dispositivos.\n\nSi no fuiste tú quien creó esta cuenta, por favor ignora este mensaje o cambia la contraseña desde la pantalla de inicio de sesión.\n\n— App Gasto`,
+    subject: 'Tu cuenta en Kambio ha sido creada',
+    text: `Hola ${params.fullName},\n\nTe avisamos que se acaba de crear una cuenta en Kambio usando este correo electrónico (${params.to}).\n\nYa puedes sincronizar tus cuentas, tarjetas, gastos y deudas entre tus dispositivos.\n\nSi no fuiste tú quien creó esta cuenta, por favor ignora este mensaje o cambia la contraseña desde la pantalla de inicio de sesión.\n\n— Kambio`,
     html: `
       <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; background:#111214; color:#F4F4F5; padding:32px 20px;">
         <div style="max-width:480px; margin:0 auto; background:#17181B; border:1px solid #27292F; border-radius:16px; padding:28px;">
-          <p style="margin:0 0 8px; font-size:12px; color:#2DD4BF; font-weight:600; letter-spacing:0.04em; text-transform:uppercase;">App Gasto</p>
+          <p style="margin:0 0 8px; font-size:12px; color:#2DD4BF; font-weight:600; letter-spacing:0.04em; text-transform:uppercase;">Kambio</p>
           <h1 style="margin:0 0 12px; font-size:20px; font-weight:600; color:#F4F4F5;">¡Hola, ${safeName}!</h1>
           <p style="margin:0 0 16px; font-size:14px; line-height:1.6; color:#A1A6B0;">
-            Te avisamos que se acaba de crear una cuenta en <strong style="color:#F4F4F5;">App Gasto</strong> con este correo electrónico.
+            Te avisamos que se acaba de crear una cuenta en <strong style="color:#F4F4F5;">Kambio</strong> con este correo electrónico.
           </p>
           <p style="margin:0 0 20px; font-size:14px; line-height:1.6; color:#A1A6B0;">
             Tus cuentas, tarjetas, movimientos y deudas ya se sincronizarán de forma segura entre tus dispositivos.
@@ -98,12 +98,12 @@ export async function sendPasswordResetCodeEmail(params: {
   await mailer.transporter.sendMail({
     from: mailer.from,
     to: params.to,
-    subject: `${params.code} es tu código para recuperar tu contraseña — App Gasto`,
-    text: `Hola ${params.fullName},\n\nRecibimos una solicitud para restablecer tu contraseña en App Gasto.\n\nTu código de verificación es: ${params.code}\n\nEste código vence en 15 minutos y solo puede usarse una vez. Si no solicitaste este cambio, puedes ignorar este correo.\n\n— App Gasto`,
+    subject: `${params.code} es tu código para recuperar tu contraseña — Kambio`,
+    text: `Hola ${params.fullName},\n\nRecibimos una solicitud para restablecer tu contraseña en Kambio.\n\nTu código de verificación es: ${params.code}\n\nEste código vence en 15 minutos y solo puede usarse una vez. Si no solicitaste este cambio, puedes ignorar este correo.\n\n— Kambio`,
     html: `
       <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; background:#111214; color:#F4F4F5; padding:32px 20px;">
         <div style="max-width:480px; margin:0 auto; background:#17181B; border:1px solid #27292F; border-radius:16px; padding:28px;">
-          <p style="margin:0 0 8px; font-size:12px; color:#2DD4BF; font-weight:600; letter-spacing:0.04em; text-transform:uppercase;">App Gasto</p>
+          <p style="margin:0 0 8px; font-size:12px; color:#2DD4BF; font-weight:600; letter-spacing:0.04em; text-transform:uppercase;">Kambio</p>
           <h1 style="margin:0 0 12px; font-size:20px; font-weight:600; color:#F4F4F5;">Recupera tu contraseña</h1>
           <p style="margin:0 0 20px; font-size:14px; line-height:1.6; color:#A1A6B0;">
             Hola ${safeName}, usa este código de 6 dígitos en la app para crear una nueva contraseña:

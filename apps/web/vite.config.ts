@@ -9,12 +9,12 @@ export default defineConfig({
     tailwindcss(),
     VitePWA({
       registerType: 'autoUpdate',
-      includeAssets: ['favicon.svg'],
+      includeAssets: ['favicon.png', 'apple-touch-icon.png', 'logo.png'],
       manifest: {
-        name: 'App Gasto — Finanzas Personales',
-        short_name: 'AppGasto',
+        name: 'Kambio — Finanzas Multi-Moneda',
+        short_name: 'Kambio',
         description:
-          'Administra tus cuentas, tarjetas, ingresos, gastos y deudas en múltiples monedas (USD/Bs.) incluso sin internet.',
+          'Control exacto de tus finanzas en USD, USDT y Bs. Organiza cuentas, gastos mixtos, deudas y pagos fijos incluso sin conexión.',
         theme_color: '#111214',
         background_color: '#111214',
         display: 'standalone',
@@ -22,9 +22,15 @@ export default defineConfig({
         start_url: '/',
         icons: [
           {
-            src: '/favicon.svg',
-            sizes: 'any',
-            type: 'image/svg+xml',
+            src: '/icon-192.png',
+            sizes: '192x192',
+            type: 'image/png',
+            purpose: 'any',
+          },
+          {
+            src: '/icon-512.png',
+            sizes: '512x512',
+            type: 'image/png',
             purpose: 'any maskable',
           },
         ],

@@ -8,7 +8,6 @@ import {
   Coins,
   Landmark,
   Split,
-  Wallet,
   WifiOff,
 } from 'lucide-react';
 import { EASE_EXACT } from '../../components/MotionPrimitives';
@@ -77,13 +76,15 @@ export function LandingView({ onOpenAuth, onStartOffline }: LandingViewProps) {
   return (
     <div className="min-h-screen bg-[#111214] text-[#F4F4F5] flex flex-col selection:bg-[#2DD4BF]/25 selection:text-[#F4F4F5]">
       {/* Navbar minimalista */}
-      <header className="sticky top-0 z-30 border-b hairline bg-[#111214]/85 backdrop-blur-md">
+      <header className="sticky top-0 z-30 border-b hairline bg-[#111214]/85 backdrop-blur-md safe-top">
         <div className="max-w-5xl mx-auto px-4 sm:px-6 h-14 flex items-center justify-between gap-4">
           <div className="flex items-center gap-2.5">
-            <div className="h-8 w-8 rounded-lg bg-[#1E2024] border hairline flex items-center justify-center text-[#2DD4BF]">
-              <Wallet className="h-4 w-4" strokeWidth={1.6} />
-            </div>
-            <span className="text-sm font-semibold tracking-tight text-[#F4F4F5]">App Gasto</span>
+            <img
+              src="/logo.png"
+              alt="Kambio"
+              className="h-8 w-8 rounded-lg border hairline object-cover"
+            />
+            <span className="text-sm font-semibold tracking-tight text-[#F4F4F5]">Kambio</span>
           </div>
 
           <nav className="hidden md:flex items-center gap-6 text-xs text-[#A1A6B0]">
@@ -439,10 +440,12 @@ export function LandingView({ onOpenAuth, onStartOffline }: LandingViewProps) {
       <footer className="border-t hairline py-6">
         <div className="max-w-5xl mx-auto px-4 sm:px-6 flex flex-wrap items-center justify-between gap-4 text-xs text-[#6C717C]">
           <div className="flex items-center gap-2">
-            <div className="h-6 w-6 rounded-md bg-[#17181B] border hairline flex items-center justify-center text-[#2DD4BF]">
-              <Wallet className="h-3.5 w-3.5" strokeWidth={1.6} />
-            </div>
-            <span className="font-medium text-[#A1A6B0]">App Gasto</span>
+            <img
+              src="/logo.png"
+              alt="Kambio"
+              className="h-6 w-6 rounded-md border hairline object-cover"
+            />
+            <span className="font-medium text-[#A1A6B0]">Kambio</span>
             <span>· © {new Date().getFullYear()}</span>
           </div>
           <div className="flex items-center gap-5">
