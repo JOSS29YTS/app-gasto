@@ -97,31 +97,31 @@ export function App() {
     <div className="min-h-screen bg-[#111214] text-[#F4F4F5] flex flex-col">
       {/* Barra superior limpia (sin sidebar lateral) */}
       <header className="sticky top-0 z-30 border-b hairline bg-[#111214]/90 backdrop-blur">
-        <div className="max-w-[1380px] mx-auto px-4 sm:px-6 h-12 flex items-center justify-between gap-3">
+        <div className="max-w-[1380px] mx-auto px-3 sm:px-6 h-12 flex items-center justify-between gap-2 sm:gap-3">
           {/* Marca + usuario */}
-          <div className="flex items-center gap-2.5 min-w-0">
+          <div className="flex items-center gap-2 sm:gap-2.5 min-w-0">
             <div className="h-8 w-8 rounded-lg bg-[#17181B] border hairline text-[#2DD4BF] flex items-center justify-center shrink-0">
               <Wallet className="h-4 w-4" strokeWidth={1.5} />
             </div>
             <div className="min-w-0">
-              <span className="text-sm font-semibold text-[#F4F4F5] block leading-tight">
+              <span className="text-[13px] sm:text-sm font-semibold text-[#F4F4F5] block leading-tight whitespace-nowrap truncate">
                 App Gasto
               </span>
-              <span className="text-[11px] text-[#6C717C] block truncate max-w-[140px] sm:max-w-[220px]">
+              <span className="hidden sm:block text-[11px] text-[#6C717C] truncate sm:max-w-[220px]">
                 {user?.fullName ?? 'Usuario'}
               </span>
             </div>
           </div>
 
           {/* Instrumentos: selector multi-tasa, sync y cerrar sesión */}
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
             <RateSelector />
 
             {mode === 'cloud' ? (
               <button
                 type="button"
                 onClick={() => void syncNow()}
-                className="inline-flex items-center gap-1.5 rounded-[10px] border hairline bg-[#17181B] hover:bg-[#1E2024] px-3 py-1.5 text-xs text-[#A1A6B0] hover:text-[#F4F4F5] transition-colors"
+                className="inline-flex items-center gap-1.5 rounded-[10px] border hairline bg-[#17181B] hover:bg-[#1E2024] px-2 sm:px-3 py-1.5 text-xs text-[#A1A6B0] hover:text-[#F4F4F5] transition-colors"
                 title="Sincronizar ahora"
               >
                 {syncStatus === 'syncing' ? (
@@ -140,7 +140,7 @@ export function App() {
                 </span>
               </button>
             ) : (
-              <span className="inline-flex items-center gap-1.5 rounded-[10px] border hairline bg-[#17181B] px-3 py-1.5 text-xs text-[#A1A6B0]">
+              <span className="inline-flex items-center gap-1.5 rounded-[10px] border hairline bg-[#17181B] px-2 sm:px-3 py-1.5 text-xs text-[#A1A6B0]">
                 <CloudOff className="h-3.5 w-3.5 text-[#6C717C]" strokeWidth={1.5} />
                 <span className="hidden sm:inline">Local</span>
               </span>
@@ -149,7 +149,7 @@ export function App() {
             <button
               type="button"
               onClick={() => setBackupOpen(true)}
-              className="rounded-[10px] border hairline bg-[#17181B] hover:bg-[#1E2024] p-2 text-[#A1A6B0] hover:text-[#F4F4F5] transition-colors"
+              className="rounded-[10px] border hairline bg-[#17181B] hover:bg-[#1E2024] p-1.5 sm:p-2 text-[#A1A6B0] hover:text-[#F4F4F5] transition-colors"
               title="Respaldo de datos (Exportar / Importar)"
               aria-label="Respaldo de datos"
             >
@@ -159,7 +159,7 @@ export function App() {
             <button
               type="button"
               onClick={handleLogout}
-              className="rounded-[10px] border hairline bg-[#17181B] hover:bg-[#1E2024] p-2 text-[#A1A6B0] hover:text-[#F4F4F5] transition-colors"
+              className="rounded-[10px] border hairline bg-[#17181B] hover:bg-[#1E2024] p-1.5 sm:p-2 text-[#A1A6B0] hover:text-[#F4F4F5] transition-colors"
               title="Cerrar sesión"
               aria-label="Cerrar sesión"
             >

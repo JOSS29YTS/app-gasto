@@ -119,7 +119,7 @@ export function LandingView({ onOpenAuth, onStartOffline }: LandingViewProps) {
 
       <main className="flex-1">
         {/* Hero */}
-        <section className="relative overflow-hidden">
+        <section className="relative overflow-hidden min-h-[calc(100svh-3.5rem)] flex flex-col justify-center">
           {/* Iluminación ambiental muy sutil */}
           <div
             aria-hidden="true"
@@ -130,33 +130,33 @@ export function LandingView({ onOpenAuth, onStartOffline }: LandingViewProps) {
             }}
           />
 
-          <div className="relative max-w-5xl mx-auto px-4 sm:px-6 pt-14 sm:pt-20 pb-14 sm:pb-20">
+          <div className="relative w-full max-w-5xl mx-auto px-4 sm:px-6 py-8 sm:py-10">
             <motion.div
               initial={{ opacity: 0, y: 12 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ duration: 0.3, ease: EASE_EXACT }}
-              className="text-center max-w-2xl mx-auto space-y-5"
+              className="text-center max-w-2xl mx-auto space-y-3.5"
             >
               <div className="inline-flex items-center gap-2 rounded-full border hairline bg-[#17181B] px-3.5 py-1 text-[11px] text-[#A1A6B0]">
                 <span className="h-1.5 w-1.5 rounded-full bg-[#2DD4BF]" />
                 Multi-moneda · Offline-first · Sincronización en tiempo real
               </div>
 
-              <h1 className="text-3xl sm:text-5xl font-semibold tracking-tight text-[#F4F4F5] leading-[1.12]">
+              <h1 className="text-3xl sm:text-[42px] font-semibold tracking-tight text-[#F4F4F5] leading-[1.1]">
                 Control exacto de tus finanzas en USD, USDT y Bs.
               </h1>
 
-              <p className="text-sm sm:text-base text-[#A1A6B0] leading-relaxed max-w-xl mx-auto">
+              <p className="text-sm sm:text-[15px] text-[#A1A6B0] leading-relaxed max-w-xl mx-auto">
                 Organiza tus saldos en Binance, Zinli, Wally, PayPal y bancos nacionales. Registra
                 gastos mixtos, deudas y pagos fijos incluso sin conexión.
               </p>
 
-              <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
+              <div className="flex flex-wrap items-center justify-center gap-3 pt-1">
                 <motion.button
                   whileTap={{ scale: 0.98 }}
                   type="button"
                   onClick={() => onOpenAuth('register')}
-                  className="rounded-full bg-[#F4F4F5] hover:bg-white px-6 py-2.5 text-sm font-medium text-[#111214] transition-colors"
+                  className="rounded-full bg-[#F4F4F5] hover:bg-white px-5 py-2 text-sm font-medium text-[#111214] transition-colors"
                 >
                   Crear cuenta gratis
                 </motion.button>
@@ -164,7 +164,7 @@ export function LandingView({ onOpenAuth, onStartOffline }: LandingViewProps) {
                   whileTap={{ scale: 0.98 }}
                   type="button"
                   onClick={onStartOffline}
-                  className="inline-flex items-center gap-2 rounded-full border hairline bg-[#17181B] hover:bg-[#1E2024] px-5 py-2.5 text-sm font-medium text-[#F4F4F5] transition-colors"
+                  className="inline-flex items-center gap-2 rounded-full border hairline bg-[#17181B] hover:bg-[#1E2024] px-5 py-2 text-sm font-medium text-[#F4F4F5] transition-colors"
                 >
                   Probar modo offline
                   <ArrowRight className="h-4 w-4 text-[#A1A6B0]" strokeWidth={1.6} />
@@ -178,16 +178,16 @@ export function LandingView({ onOpenAuth, onStartOffline }: LandingViewProps) {
               initial={{ opacity: 0, y: 18 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ duration: 0.38, delay: 0.08, ease: EASE_EXACT }}
-              className="mt-12 sm:mt-14 rounded-2xl border hairline bg-[#17181B] p-5 sm:p-7 shadow-[0_24px_80px_rgba(0,0,0,0.55)] space-y-6"
+              className="mt-7 sm:mt-8 scroll-mt-20 rounded-2xl border hairline bg-[#17181B] p-5 sm:p-6 shadow-[0_24px_80px_rgba(0,0,0,0.55)] space-y-5"
             >
               {/* Encabezado interactivo del preview */}
-              <div className="flex flex-wrap items-start justify-between gap-4">
+              <div className="flex flex-wrap items-start justify-between gap-3">
                 <div>
                   <p className="text-xs text-[#A1A6B0]">Saldo total consolidado</p>
-                  <p className="mt-1 font-mono text-3xl sm:text-4xl font-semibold tabular-nums tracking-tight text-[#F4F4F5]">
+                  <p className="mt-0.5 font-mono text-2xl sm:text-3xl font-semibold tabular-nums tracking-tight text-[#F4F4F5]">
                     $ {formatVeNumber(totalUsd)}
                   </p>
-                  <p className="mt-1 font-mono text-xs tabular-nums text-[#6C717C]">
+                  <p className="mt-0.5 font-mono text-xs tabular-nums text-[#6C717C]">
                     Bs. {formatVeNumber(totalVes)} · Tasa {DEMO_RATES[demoRate].label}{' '}
                     {activeRate.toFixed(2)}
                   </p>
@@ -239,8 +239,8 @@ export function LandingView({ onOpenAuth, onStartOffline }: LandingViewProps) {
               </div>
 
               {/* Gráfico de barras interactivo */}
-              <div className="pt-2">
-                <div className="relative h-44 sm:h-52 flex items-end justify-between gap-2 sm:gap-4 px-2 sm:px-6 border-b hairline">
+              <div className="pt-1">
+                <div className="relative h-36 sm:h-44 flex items-end justify-between gap-2 sm:gap-4 px-2 sm:px-6 border-b hairline">
                   {/* Líneas guía horizontales sutiles */}
                   <div className="pointer-events-none absolute inset-x-0 top-1/4 border-t border-white/[0.04]" />
                   <div className="pointer-events-none absolute inset-x-0 top-2/4 border-t border-white/[0.04]" />
@@ -294,7 +294,7 @@ export function LandingView({ onOpenAuth, onStartOffline }: LandingViewProps) {
                     <Coins className="h-3.5 w-3.5 text-[#F59E0B]" strokeWidth={1.6} />
                     <span className="text-xs font-medium text-[#A1A6B0]">Binance</span>
                   </div>
-                  <p className="font-mono text-lg font-medium tabular-nums text-[#F4F4F5]">
+                  <p className="font-mono text-base sm:text-lg font-medium tabular-nums text-[#F4F4F5]">
                     820,50 USDT
                   </p>
                   <p className="text-[11px] text-[#6C717C]">Equivalencia 1 USDT = $ 1,00</p>
@@ -312,7 +312,7 @@ export function LandingView({ onOpenAuth, onStartOffline }: LandingViewProps) {
                     <Landmark className="h-3.5 w-3.5 text-[#E11D48]" strokeWidth={1.6} />
                     <span className="text-xs font-medium text-[#A1A6B0]">Banco de Venezuela</span>
                   </div>
-                  <p className="font-mono text-lg font-medium tabular-nums text-[#F4F4F5]">
+                  <p className="font-mono text-base sm:text-lg font-medium tabular-nums text-[#F4F4F5]">
                     Bs. 33.000,00
                   </p>
                   <p className="text-[11px] text-[#6C717C]">
@@ -332,7 +332,7 @@ export function LandingView({ onOpenAuth, onStartOffline }: LandingViewProps) {
                     <Banknote className="h-3.5 w-3.5 text-[#10B981]" strokeWidth={1.6} />
                     <span className="text-xs font-medium text-[#A1A6B0]">Efectivo USD</span>
                   </div>
-                  <p className="font-mono text-lg font-medium tabular-nums text-[#F4F4F5]">
+                  <p className="font-mono text-base sm:text-lg font-medium tabular-nums text-[#F4F4F5]">
                     $ 330,00
                   </p>
                   <p className="text-[11px] text-[#6C717C]">Caja física disponible</p>
@@ -343,7 +343,7 @@ export function LandingView({ onOpenAuth, onStartOffline }: LandingViewProps) {
         </section>
 
         {/* Bento de 4 funciones clave */}
-        <section id="funciones" className="border-t hairline py-16 sm:py-20">
+        <section id="funciones" className="scroll-mt-14 border-t hairline py-16 sm:py-20">
           <div className="max-w-5xl mx-auto px-4 sm:px-6 space-y-10">
             <div className="text-center max-w-xl mx-auto space-y-2">
               <h2 className="text-2xl sm:text-3xl font-semibold tracking-tight text-[#F4F4F5]">
@@ -388,7 +388,10 @@ export function LandingView({ onOpenAuth, onStartOffline }: LandingViewProps) {
                 </p>
               </div>
 
-              <div id="offline" className="rounded-2xl border hairline bg-[#17181B] p-6 space-y-3">
+              <div
+                id="offline"
+                className="scroll-mt-20 rounded-2xl border hairline bg-[#17181B] p-6 space-y-3"
+              >
                 <div className="h-9 w-9 rounded-xl border border-[#2DD4BF]/25 bg-[#2DD4BF]/10 flex items-center justify-center text-[#2DD4BF]">
                   <WifiOff className="h-4 w-4" strokeWidth={1.6} />
                 </div>
