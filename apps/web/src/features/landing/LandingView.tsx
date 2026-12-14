@@ -71,6 +71,19 @@ export function LandingView({ onOpenAuth, onStartOffline }: LandingViewProps) {
   const [demoRate, setDemoRate] = useState<DemoRateKey>('BINANCE');
   const [demoRange, setDemoRange] = useState<DemoRangeKey>('7D');
 
+  // Ocultar sección de descargas si el usuario ya abrió Kambio desde el .exe, .apk o PWA instalada
+  const isInstalledApp =
+    typeof window !== 'undefined' &&
+    (Boolean((window as unknown as { __TAURI_INTERNALS__?: unknown }).__TAURI_INTERNALS__) ||
+      Boolean((window as unknown as { __TAURI__?: unknown }).__TAURI__) ||
+      Boolean(
+        (
+          window as unknown as { Capacitor?: { isNativePlatform?: () => boolean } }
+        ).Capacitor?.isNativePlatform?.()
+      ) ||
+      Boolean(window.matchMedia?.('(display-mode: standalone)').matches) ||
+      Boolean((window.navigator as unknown as { standalone?: boolean }).standalone));
+
   const totalUsd = 1480.5;
   const activeRate = DEMO_RATES[demoRate].rate;
   const totalVes = totalUsd * activeRate;
@@ -97,9 +110,11 @@ export function LandingView({ onOpenAuth, onStartOffline }: LandingViewProps) {
             <a href="#multi-tasa" className="hover:text-[#F4F4F5] transition-colors">
               Multi-tasa
             </a>
-            <a href="#descargar" className="hover:text-[#F4F4F5] transition-colors">
-              Descargar
-            </a>
+            {!isInstalledApp && (
+              <a href="#descargar" className="hover:text-[#F4F4F5] transition-colors">
+                Descargar
+              </a>
+            )}
           </nav>
 
           <div className="flex items-center gap-2 sm:gap-3">
@@ -409,7 +424,8 @@ export function LandingView({ onOpenAuth, onStartOffline }: LandingViewProps) {
           </div>
         </section>
 
-        {/* Descargar en tus dispositivos */}
+        {/* Descargar en tus dispositivos (solo visible en navegador web) */}
+        {!isInstalledApp && (
         <section id="descargar" className="border-t hairline py-16 sm:py-20">
           <div className="max-w-5xl mx-auto px-4 sm:px-6 space-y-10">
             <div className="text-center max-w-xl mx-auto space-y-2">
@@ -496,6 +512,7 @@ export function LandingView({ onOpenAuth, onStartOffline }: LandingViewProps) {
             </div>
           </div>
         </section>
+        )}
 
         {/* CTA final */}
         <section className="border-t hairline py-16 sm:py-20">
@@ -543,9 +560,11 @@ export function LandingView({ onOpenAuth, onStartOffline }: LandingViewProps) {
             <a href="#funciones" className="hover:text-[#F4F4F5] transition-colors">
               Funciones
             </a>
-            <a href="#descargar" className="hover:text-[#F4F4F5] transition-colors">
-              Descargar
-            </a>
+            {!isInstalledApp && (
+              <a href="#descargar" className="hover:text-[#F4F4F5] transition-colors">
+                Descargar
+              </a>
+            )}
             <button
               type="button"
               onClick={() => onOpenAuth('login')}
