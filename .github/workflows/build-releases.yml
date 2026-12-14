@@ -2,10 +2,21 @@ name: Build Kambio Releases (Windows Tauri + Android Capacitor)
 
 on:
   workflow_dispatch:
+    inputs:
+      target:
+        description: 'Qué compilar (all, android, windows)'
+        required: true
+        default: 'all'
+        type: choice
+        options:
+          - all
+          - android
+          - windows
 
 jobs:
   build-windows-tauri:
     name: Windows (.exe — Tauri v2)
+    if: ${{ inputs.target == 'all' || inputs.target == 'windows' || inputs.target == '' }}
     runs-on: windows-latest
     steps:
       - name: Checkout repository
@@ -46,6 +57,7 @@ jobs:
 
   build-android-capacitor:
     name: Android (.apk — Capacitor)
+    if: ${{ inputs.target == 'all' || inputs.target == 'android' || inputs.target == '' }}
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
@@ -79,8 +91,8 @@ jobs:
       - name: Initialize Capacitor Android and copy Kambio icons
         working-directory: apps/web
         run: |
-          npm install --no-save @capacitor/core@6 @capacitor/cli@6 @capacitor/android@6
-          npx cap add android
+          pnpm --filter @app-gasto/web add @capacitor/core@6 @capacitor/cli@6 @capacitor/android@6
+          pnpm exec cap add android
           for dir in android/app/src/main/res/mipmap-*; do
             if [ -d "$dir" ]; then
               cp public/icon-512.png "$dir/ic_launcher.png"
@@ -89,7 +101,7 @@ jobs:
             fi
           done
           rm -rf android/app/src/main/res/mipmap-anydpi-v26
-          npx cap sync android
+          pnpm exec cap sync android
 
       - name: Build Android APK
         working-directory: apps/web/android
