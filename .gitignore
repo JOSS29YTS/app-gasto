@@ -5,8 +5,13 @@ node_modules/
 # Build outputs
 dist/
 build/
+releases/
 .turbo/
 *.tsbuildinfo
+*.apk
+*.exe
+*.msi
+Kambio-*.zip
 
 # Env & Secrets (nunca subir claves ni archivos .env reales)
 .env
