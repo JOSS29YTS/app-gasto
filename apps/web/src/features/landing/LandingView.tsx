@@ -6,7 +6,10 @@ import {
   CalendarClock,
   CircleDollarSign,
   Coins,
+  Download,
   Landmark,
+  Monitor,
+  Smartphone,
   Split,
   WifiOff,
 } from 'lucide-react';
@@ -94,8 +97,8 @@ export function LandingView({ onOpenAuth, onStartOffline }: LandingViewProps) {
             <a href="#multi-tasa" className="hover:text-[#F4F4F5] transition-colors">
               Multi-tasa
             </a>
-            <a href="#offline" className="hover:text-[#F4F4F5] transition-colors">
-              Offline
+            <a href="#descargar" className="hover:text-[#F4F4F5] transition-colors">
+              Descargar
             </a>
           </nav>
 
@@ -406,6 +409,94 @@ export function LandingView({ onOpenAuth, onStartOffline }: LandingViewProps) {
           </div>
         </section>
 
+        {/* Descargar en tus dispositivos */}
+        <section id="descargar" className="border-t hairline py-16 sm:py-20">
+          <div className="max-w-5xl mx-auto px-4 sm:px-6 space-y-10">
+            <div className="text-center max-w-xl mx-auto space-y-2">
+              <h2 className="text-2xl sm:text-3xl font-semibold tracking-tight text-[#F4F4F5]">
+                Lleva Kambio en todos tus dispositivos
+              </h2>
+              <p className="text-sm text-[#A1A6B0]">
+                Instálala en Windows, Android o iPhone y mantén tus cuentas sincronizadas con el
+                mismo correo.
+              </p>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+              {/* Windows */}
+              <div className="rounded-2xl border hairline bg-[#17181B] p-6 flex flex-col justify-between gap-5">
+                <div className="space-y-3">
+                  <div className="h-10 w-10 rounded-xl border border-[#2DD4BF]/25 bg-[#2DD4BF]/10 flex items-center justify-center text-[#2DD4BF]">
+                    <Monitor className="h-5 w-5" strokeWidth={1.6} />
+                  </div>
+                  <div>
+                    <h3 className="text-base font-medium text-[#F4F4F5]">Windows</h3>
+                    <p className="text-xs text-[#A1A6B0] mt-1 leading-relaxed">
+                      App nativa de escritorio ultraligera (1.8 MB). Corre rápido y consume casi
+                      cero RAM.
+                    </p>
+                  </div>
+                </div>
+                <a
+                  href="https://github.com/JOSS29YTS/app-gasto/releases/latest/download/Kambio_1.0.0_x64-setup.exe"
+                  className="inline-flex items-center justify-center gap-2 rounded-[10px] bg-[#F4F4F5] hover:bg-white py-2.5 px-4 text-xs font-medium text-[#111214] transition-colors"
+                >
+                  <Download className="h-3.5 w-3.5" strokeWidth={1.75} />
+                  Descargar .exe (v1.0.0)
+                </a>
+              </div>
+
+              {/* Android */}
+              <div className="rounded-2xl border hairline bg-[#17181B] p-6 flex flex-col justify-between gap-5">
+                <div className="space-y-3">
+                  <div className="h-10 w-10 rounded-xl border border-[#2DD4BF]/25 bg-[#2DD4BF]/10 flex items-center justify-center text-[#2DD4BF]">
+                    <Smartphone className="h-5 w-5" strokeWidth={1.6} />
+                  </div>
+                  <div>
+                    <h3 className="text-base font-medium text-[#F4F4F5]">Android</h3>
+                    <p className="text-xs text-[#A1A6B0] mt-1 leading-relaxed">
+                      Instalador APK directo (8.5 MB) con almacenamiento offline y sincronización
+                      en tiempo real.
+                    </p>
+                  </div>
+                </div>
+                <a
+                  href="https://github.com/JOSS29YTS/app-gasto/releases/latest/download/Kambio-Android.apk"
+                  className="inline-flex items-center justify-center gap-2 rounded-[10px] bg-[#F4F4F5] hover:bg-white py-2.5 px-4 text-xs font-medium text-[#111214] transition-colors"
+                >
+                  <Download className="h-3.5 w-3.5" strokeWidth={1.75} />
+                  Descargar .apk (v1.0.0)
+                </a>
+              </div>
+
+              {/* iOS Safari */}
+              <div className="rounded-2xl border hairline bg-[#17181B] p-6 flex flex-col justify-between gap-5">
+                <div className="space-y-3">
+                  <div className="h-10 w-10 rounded-xl border border-white/10 bg-[#1E2024] flex items-center justify-center text-[#F4F4F5]">
+                    <Smartphone className="h-5 w-5" strokeWidth={1.6} />
+                  </div>
+                  <div>
+                    <h3 className="text-base font-medium text-[#F4F4F5]">iPhone y iPad</h3>
+                    <p className="text-xs text-[#A1A6B0] mt-1 leading-relaxed">
+                      Ábrela en <strong className="text-[#F4F4F5]">Safari</strong>, pulsa{' '}
+                      <strong className="text-[#F4F4F5]">Compartir</strong> y elige{' '}
+                      <strong className="text-[#F4F4F5]">Agregar a pantalla de inicio</strong>.
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => onOpenAuth('register')}
+                  className="inline-flex items-center justify-center gap-2 rounded-[10px] border hairline bg-[#111214] hover:bg-[#1E2024] py-2.5 px-4 text-xs font-medium text-[#F4F4F5] transition-colors"
+                >
+                  Empezar en Safari
+                  <ArrowRight className="h-3.5 w-3.5 text-[#A1A6B0]" strokeWidth={1.6} />
+                </button>
+              </div>
+            </div>
+          </div>
+        </section>
+
         {/* CTA final */}
         <section className="border-t hairline py-16 sm:py-20">
           <div className="max-w-xl mx-auto px-4 sm:px-6 text-center space-y-5">
@@ -451,6 +542,9 @@ export function LandingView({ onOpenAuth, onStartOffline }: LandingViewProps) {
           <div className="flex items-center gap-5">
             <a href="#funciones" className="hover:text-[#F4F4F5] transition-colors">
               Funciones
+            </a>
+            <a href="#descargar" className="hover:text-[#F4F4F5] transition-colors">
+              Descargar
             </a>
             <button
               type="button"
