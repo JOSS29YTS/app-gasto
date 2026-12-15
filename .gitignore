@@ -27,6 +27,7 @@ credentials.json
 
 # Agent skills locales
 .agents/
+skills-lock.json
 
 # Prisma local SQLite
 apps/api/prisma/*.db
