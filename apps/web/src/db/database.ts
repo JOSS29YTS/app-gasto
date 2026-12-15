@@ -116,6 +116,90 @@ export async function seedDefaultCategoriesIfNeeded(): Promise<void> {
   return seedCategoriesPromise;
 }
 
+export async function deduplicateLocalCategories(): Promise<void> {
+  const now = new Date().toISOString();
+
+  await db.transaction(
+    'rw',
+    [db.categories, db.transactions, db.debts, db.recurringItems],
+    async () => {
+      const active = await db.categories.filter((c) => !c.deletedAt).toArray();
+      if (active.length <= 1) return;
+
+      const groups = new Map<string, CategoryDTO[]>();
+      for (const cat of active) {
+        const key = `${cat.type}:${cat.name.trim().toLowerCase()}`;
+        const list = groups.get(key) ?? [];
+        list.push(cat);
+        groups.set(key, list);
+      }
+
+      const remap = new Map<string, string>();
+      const toSoftDelete: CategoryDTO[] = [];
+
+      for (const list of groups.values()) {
+        if (list.length <= 1) continue;
+        list.sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id));
+        const canonical = list[0];
+        for (let i = 1; i < list.length; i++) {
+          const dup = list[i];
+          remap.set(dup.id, canonical.id);
+          toSoftDelete.push({
+            ...dup,
+            deletedAt: now,
+            updatedAt: now,
+          });
+        }
+      }
+
+      if (toSoftDelete.length === 0) return;
+
+      const duplicateIds = new Set(remap.keys());
+
+      const affectedTx = await db.transactions
+        .filter((t) => Boolean(t.categoryId && duplicateIds.has(t.categoryId)))
+        .toArray();
+      if (affectedTx.length > 0) {
+        await db.transactions.bulkPut(
+          affectedTx.map((t) => ({
+            ...t,
+            categoryId: remap.get(t.categoryId!) ?? t.categoryId,
+            updatedAt: now,
+          }))
+        );
+      }
+
+      const affectedDebts = await db.debts
+        .filter((d) => Boolean(d.categoryId && duplicateIds.has(d.categoryId)))
+        .toArray();
+      if (affectedDebts.length > 0) {
+        await db.debts.bulkPut(
+          affectedDebts.map((d) => ({
+            ...d,
+            categoryId: remap.get(d.categoryId!) ?? d.categoryId,
+            updatedAt: now,
+          }))
+        );
+      }
+
+      const affectedRecurring = await db.recurringItems
+        .filter((r) => Boolean(r.categoryId && duplicateIds.has(r.categoryId)))
+        .toArray();
+      if (affectedRecurring.length > 0) {
+        await db.recurringItems.bulkPut(
+          affectedRecurring.map((r) => ({
+            ...r,
+            categoryId: remap.get(r.categoryId!) ?? r.categoryId,
+            updatedAt: now,
+          }))
+        );
+      }
+
+      await db.categories.bulkPut(toSoftDelete);
+    }
+  );
+}
+
 export async function clearLocalUserData(): Promise<void> {
   await db.transaction(
     'rw',

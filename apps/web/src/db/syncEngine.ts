@@ -1,20 +1,28 @@
 import type { SyncPullResponse, SyncPushPayload } from '@app-gasto/shared';
-import { db } from './database';
+import { db, deduplicateLocalCategories } from './database';
 import { apiFetch } from '../lib/api';
 import { useAppStore } from '../store/useAppStore';
 
-let syncInFlight = false;
+let syncInFlightPromise: Promise<boolean> | null = null;
 
-export async function syncNow(): Promise<void> {
+export async function syncNow(): Promise<boolean> {
   const state = useAppStore.getState();
-  if (state.mode !== 'cloud' || !state.accessToken) return;
+  if (state.mode !== 'cloud' || !state.accessToken) return false;
   if (!navigator.onLine) {
     state.setSyncState('offline');
-    return;
+    return false;
   }
-  if (syncInFlight) return;
+  if (syncInFlightPromise) return syncInFlightPromise;
 
-  syncInFlight = true;
+  syncInFlightPromise = runSync().finally(() => {
+    syncInFlightPromise = null;
+  });
+
+  return syncInFlightPromise;
+}
+
+async function runSync(): Promise<boolean> {
+  const state = useAppStore.getState();
   state.setSyncState('syncing');
 
   try {
@@ -110,11 +118,13 @@ export async function syncNow(): Promise<void> {
       useAppStore.getState().setUsdToVesRate(pulled.exchangeRates[0].rate);
     }
 
+    await deduplicateLocalCategories();
+
     useAppStore.getState().setSyncState('synced', null, pulled.serverTime);
+    return true;
   } catch (err) {
     const message = err instanceof Error ? err.message : 'Error al sincronizar';
     useAppStore.getState().setSyncState('error', message);
-  } finally {
-    syncInFlight = false;
+    return false;
   }
 }

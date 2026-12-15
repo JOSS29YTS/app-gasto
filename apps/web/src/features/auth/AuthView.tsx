@@ -65,8 +65,10 @@ export function AuthView({ initialMode = 'login', onBack }: AuthViewProps = {}) 
           });
 
       setSession(res.user, res.accessToken, res.refreshToken);
-      await syncNow();
-      await seedDefaultCategoriesIfNeeded();
+      const synced = await syncNow();
+      if (synced) {
+        await seedDefaultCategoriesIfNeeded();
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'No se pudo conectar con el servidor');
     } finally {

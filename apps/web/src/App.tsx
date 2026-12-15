@@ -1,7 +1,7 @@
 import { lazy, Suspense, useEffect, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { Cloud, CloudOff, Download, LogOut, RefreshCw } from 'lucide-react';
-import { db, clearLocalUserData, seedDefaultCategoriesIfNeeded } from './db/database';
+import { db, clearLocalUserData, deduplicateLocalCategories, seedDefaultCategoriesIfNeeded } from './db/database';
 import { syncNow } from './db/syncEngine';
 import { authApi } from './lib/api';
 import { useAppStore } from './store/useAppStore';
@@ -52,11 +52,13 @@ export function App() {
   useEffect(() => {
     if (mode === 'guest') return;
     if (mode === 'local') {
-      void seedDefaultCategoriesIfNeeded();
+      void deduplicateLocalCategories().then(() => seedDefaultCategoriesIfNeeded());
       return;
     }
     if (mode === 'cloud') {
-      void syncNow().then(() => seedDefaultCategoriesIfNeeded());
+      void syncNow().then((synced) => {
+        if (synced) void seedDefaultCategoriesIfNeeded();
+      });
       const onOnline = () => void syncNow();
       window.addEventListener('online', onOnline);
       const interval = window.setInterval(() => void syncNow(), 60_000);

@@ -16,6 +16,12 @@ export async function syncRoutes(app: FastifyInstance) {
     const payload = parsed.data;
 
     await prisma.$transaction(async (tx) => {
+      const categoryIdRemap = new Map<string, string>();
+      const resolveCategoryId = (categoryId: string | null | undefined): string | null => {
+        if (!categoryId) return null;
+        return categoryIdRemap.get(categoryId) ?? categoryId;
+      };
+
       // 1. Categories
       for (const item of payload.categories) {
         const existing = await tx.category.findUnique({ where: { id: item.id } });
@@ -23,12 +29,48 @@ export async function syncRoutes(app: FastifyInstance) {
         const incomingUpdated = new Date(item.updatedAt);
         if (existing && existing.updatedAt > incomingUpdated) continue;
 
+        const normalizedName = item.name.trim();
+
+        // Evitar duplicados activos con el mismo nombre y tipo para el mismo usuario
+        if (!existing && !item.deletedAt) {
+          const canonical = await tx.category.findFirst({
+            where: {
+              userId,
+              type: item.type,
+              deletedAt: null,
+              name: { equals: normalizedName, mode: 'insensitive' },
+            },
+            orderBy: { createdAt: 'asc' },
+          });
+
+          if (canonical) {
+            categoryIdRemap.set(item.id, canonical.id);
+            const now = new Date();
+            // Guardar como soft-deleted para que clientes antiguos lo limpien en su próximo pull
+            await tx.category.create({
+              data: {
+                id: item.id,
+                userId,
+                name: normalizedName,
+                type: item.type,
+                icon: item.icon,
+                color: item.color,
+                isDefault: item.isDefault,
+                createdAt: new Date(item.createdAt),
+                updatedAt: now,
+                deletedAt: now,
+              },
+            });
+            continue;
+          }
+        }
+
         await tx.category.upsert({
           where: { id: item.id },
           create: {
             id: item.id,
             userId,
-            name: item.name,
+            name: normalizedName,
             type: item.type,
             icon: item.icon,
             color: item.color,
@@ -38,7 +80,7 @@ export async function syncRoutes(app: FastifyInstance) {
             deletedAt: item.deletedAt ? new Date(item.deletedAt) : null,
           },
           update: {
-            name: item.name,
+            name: normalizedName,
             type: item.type,
             icon: item.icon,
             color: item.color,
@@ -150,7 +192,7 @@ export async function syncRoutes(app: FastifyInstance) {
             accountId: item.accountId,
             destinationAccountId: item.destinationAccountId ?? null,
             cardId: item.cardId ?? null,
-            categoryId: item.categoryId ?? null,
+            categoryId: resolveCategoryId(item.categoryId),
             type: item.type,
             amount: item.amount,
             currency: item.currency,
@@ -169,7 +211,7 @@ export async function syncRoutes(app: FastifyInstance) {
             accountId: item.accountId,
             destinationAccountId: item.destinationAccountId ?? null,
             cardId: item.cardId ?? null,
-            categoryId: item.categoryId ?? null,
+            categoryId: resolveCategoryId(item.categoryId),
             type: item.type,
             amount: item.amount,
             currency: item.currency,
@@ -198,7 +240,7 @@ export async function syncRoutes(app: FastifyInstance) {
           create: {
             id: item.id,
             userId,
-            categoryId: item.categoryId ?? null,
+            categoryId: resolveCategoryId(item.categoryId),
             direction: item.direction,
             personName: item.personName,
             description: item.description,
@@ -212,7 +254,7 @@ export async function syncRoutes(app: FastifyInstance) {
             deletedAt: item.deletedAt ? new Date(item.deletedAt) : null,
           },
           update: {
-            categoryId: item.categoryId ?? null,
+            categoryId: resolveCategoryId(item.categoryId),
             direction: item.direction,
             personName: item.personName,
             description: item.description,
@@ -295,7 +337,7 @@ export async function syncRoutes(app: FastifyInstance) {
             userId,
             accountId: item.accountId ?? null,
             cardId: item.cardId ?? null,
-            categoryId: item.categoryId ?? null,
+            categoryId: resolveCategoryId(item.categoryId),
             type: item.type,
             title: item.title,
             amount: item.amount,
@@ -312,7 +354,7 @@ export async function syncRoutes(app: FastifyInstance) {
           update: {
             accountId: item.accountId ?? null,
             cardId: item.cardId ?? null,
-            categoryId: item.categoryId ?? null,
+            categoryId: resolveCategoryId(item.categoryId),
             type: item.type,
             title: item.title,
             amount: item.amount,
