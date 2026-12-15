@@ -25,6 +25,7 @@ import {
 import { db } from '../../db/database';
 import { deleteAccount, saveAccount } from '../../db/repository';
 import { syncNow } from '../../db/syncEngine';
+import { parseDecimalInput, sanitizeDecimalInput } from '../../lib/numbers';
 import { useAppStore } from '../../store/useAppStore';
 import { ModalShell } from '../../components/MotionPrimitives';
 import { ConfirmModal } from '../../components/ConfirmModal';
@@ -134,7 +135,7 @@ export function AccountsView() {
       institution: institution.trim() || name.trim(),
       accountType,
       currency,
-      initialBalance: Number(initialBalance) || 0,
+      initialBalance: parseDecimalInput(initialBalance) || 0,
       color,
       icon: editingAccount?.icon ?? 'wallet',
       isArchived: false,
@@ -482,10 +483,10 @@ export function AccountsView() {
             <div className="space-y-1.5">
               <label className="block text-xs text-[#A1A6B0]">Saldo inicial</label>
               <input
-                type="number"
-                step="0.01"
+                type="text"
+                inputMode="decimal"
                 value={initialBalance}
-                onChange={(e) => setInitialBalance(e.target.value)}
+                onChange={(e) => setInitialBalance(sanitizeDecimalInput(e.target.value, true))}
                 className="w-full rounded-[10px] border hairline bg-[#111214] px-3 py-2 font-mono text-sm tabular-nums text-[#F4F4F5] outline-none focus:border-[#2DD4BF]/60"
               />
             </div>

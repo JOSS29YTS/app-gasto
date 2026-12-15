@@ -10,6 +10,7 @@ import {
 import { db } from '../../db/database';
 import { deleteCard, saveCard } from '../../db/repository';
 import { syncNow } from '../../db/syncEngine';
+import { parseDecimalInput, sanitizeDecimalInput } from '../../lib/numbers';
 import { ModalShell } from '../../components/MotionPrimitives';
 import { ConfirmModal } from '../../components/ConfirmModal';
 
@@ -67,7 +68,10 @@ export function CardsView() {
       brand,
       lastFour,
       currency,
-      creditLimit: cardType === 'CREDIT' && creditLimit ? Number(creditLimit) : null,
+      creditLimit:
+        cardType === 'CREDIT' && parseDecimalInput(creditLimit) > 0
+          ? parseDecimalInput(creditLimit)
+          : null,
       billingDay: null,
       dueDay: null,
       expiryMonthYear: expiryMonthYear.trim() || null,
@@ -352,11 +356,11 @@ export function CardsView() {
             <div className="space-y-1.5">
               <label className="block text-xs text-[#A1A6B0]">Límite de crédito</label>
               <input
-                type="number"
-                step="0.01"
+                type="text"
+                inputMode="decimal"
                 value={creditLimit}
-                onChange={(e) => setCreditLimit(e.target.value)}
-                placeholder="500.00"
+                onChange={(e) => setCreditLimit(sanitizeDecimalInput(e.target.value))}
+                placeholder="500,00"
                 className="w-full rounded-[10px] border hairline bg-[#111214] px-3 py-2 font-mono text-sm tabular-nums text-[#F4F4F5] outline-none focus:border-[#2DD4BF]/60"
               />
             </div>

@@ -9,6 +9,7 @@ import {
 import { db } from '../../db/database';
 import { saveSplitExpense, saveTransaction } from '../../db/repository';
 import { syncNow } from '../../db/syncEngine';
+import { parseDecimalInput, sanitizeDecimalInput } from '../../lib/numbers';
 import { buildTransactionDateIso, toLocalDateInputValue } from '../../lib/dates';
 import { useAppStore } from '../../store/useAppStore';
 import { ModalShell } from '../../components/MotionPrimitives';
@@ -114,8 +115,8 @@ export function QuickTransactionModal() {
 
   const originBalance = selectedOrigin ? (balanceMap.get(selectedOrigin.id) ?? 0) : 0;
   const secondBalance = selectedSecond ? (balanceMap.get(selectedSecond.id) ?? 0) : 0;
-  const amountNum = Number(amount) || 0;
-  const secondAmountNum = Number(secondAmount) || 0;
+  const amountNum = parseDecimalInput(amount) || 0;
+  const secondAmountNum = parseDecimalInput(secondAmount) || 0;
 
   const insufficientOrigin =
     (type === 'EXPENSE' || type === 'TRANSFER') &&
@@ -131,12 +132,14 @@ export function QuickTransactionModal() {
 
   const hasInsufficient = insufficientOrigin || insufficientSecond;
 
-  function handleAmountChange(val: string) {
+  function handleAmountChange(raw: string) {
+    const val = sanitizeDecimalInput(raw);
     setAmount(val);
     setFormError(null);
-    if (isCrossCurrency && selectedOrigin && selectedDest && Number(val) > 0) {
+    const parsedVal = parseDecimalInput(val);
+    if (isCrossCurrency && selectedOrigin && selectedDest && parsedVal > 0) {
       const converted = convertCurrency(
-        Number(val),
+        parsedVal,
         selectedOrigin.currency,
         selectedDest.currency,
         usdToVesRate
@@ -149,7 +152,8 @@ export function QuickTransactionModal() {
     e.preventDefault();
     setFormError(null);
     const origin = accounts.find((a) => a.id === accountId);
-    if (!origin || !Number(amount)) return;
+    const parsedAmount = parseDecimalInput(amount);
+    if (!origin || !(parsedAmount > 0)) return;
 
     if (hasInsufficient) {
       setFormError('Saldo insuficiente en la cuenta seleccionada.');
@@ -172,15 +176,16 @@ export function QuickTransactionModal() {
         setFormError('Selecciona una segunda cuenta diferente.');
         return;
       }
-      if (!Number(secondAmount) || Number(secondAmount) <= 0) {
+      const parsedSecondAmount = parseDecimalInput(secondAmount);
+      if (!(parsedSecondAmount > 0)) {
         setFormError('Ingresa un monto válido para la segunda cuenta.');
         return;
       }
       try {
         await saveSplitExpense({
           splits: [
-            { accountId: origin.id, amount: Number(amount) },
-            { accountId: secondAccountId, amount: Number(secondAmount) },
+            { accountId: origin.id, amount: parsedAmount },
+            { accountId: secondAccountId, amount: parsedSecondAmount },
           ],
           categoryId: categoryId || null,
           description: finalDescription,
@@ -202,9 +207,11 @@ export function QuickTransactionModal() {
       cardId: type === 'EXPENSE' && cardId ? cardId : null,
       categoryId: type !== 'TRANSFER' && categoryId ? categoryId : null,
       type,
-      amount: Number(amount),
+      amount: parsedAmount,
       currency: origin.currency,
-      destinationAmount: dest ? Number(destinationAmount) || Number(amount) : null,
+      destinationAmount: dest
+        ? (parseDecimalInput(destinationAmount) > 0 ? parseDecimalInput(destinationAmount) : parsedAmount)
+        : null,
       destinationCurrency: dest?.currency ?? null,
       exchangeRate: usdToVesRate,
       feeAmount: editingTx?.feeAmount ?? 0,
@@ -365,12 +372,11 @@ export function QuickTransactionModal() {
                 </label>
                 <input
                   required
-                  type="number"
-                  step="0.01"
-                  min="0.01"
+                  type="text"
+                  inputMode="decimal"
                   value={amount}
                   onChange={(e) => handleAmountChange(e.target.value)}
-                  placeholder="0.00"
+                  placeholder="0,00"
                   className="w-full rounded-[10px] border hairline bg-[#111214] px-3 py-2 font-mono text-sm tabular-nums text-[#F4F4F5] outline-none focus:border-[#2DD4BF]/60"
                 />
               </div>
@@ -391,10 +397,10 @@ export function QuickTransactionModal() {
                   Monto recibido en {selectedDest.name} ({selectedDest.currency})
                 </label>
                 <input
-                  type="number"
-                  step="0.01"
+                  type="text"
+                  inputMode="decimal"
                   value={destinationAmount}
-                  onChange={(e) => setDestinationAmount(e.target.value)}
+                  onChange={(e) => setDestinationAmount(sanitizeDecimalInput(e.target.value))}
                   className="w-full rounded-[10px] border border-[#2DD4BF]/40 bg-[#111214] px-3 py-2 font-mono text-sm tabular-nums text-[#F4F4F5] outline-none"
                 />
               </div>
@@ -462,15 +468,14 @@ export function QuickTransactionModal() {
                   </label>
                   <input
                     required
-                    type="number"
-                    step="0.01"
-                    min="0.01"
+                    type="text"
+                    inputMode="decimal"
                     value={secondAmount}
                     onChange={(e) => {
-                      setSecondAmount(e.target.value);
+                      setSecondAmount(sanitizeDecimalInput(e.target.value));
                       setFormError(null);
                     }}
-                    placeholder="0.00"
+                    placeholder="0,00"
                     className="w-full rounded-[10px] border hairline bg-[#111214] px-3 py-2 font-mono text-sm tabular-nums text-[#F4F4F5] outline-none focus:border-[#2DD4BF]/60"
                   />
                 </div>

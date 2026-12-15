@@ -5,6 +5,7 @@ import { useAppStore, type RateKey } from '../store/useAppStore';
 import { refreshLiveRates } from '../lib/ratesService';
 import { saveExchangeRate } from '../db/repository';
 import { syncNow } from '../db/syncEngine';
+import { parseDecimalInput, sanitizeDecimalInput } from '../lib/numbers';
 import { EASE_EXACT } from './MotionPrimitives';
 
 const RATE_META: Record<
@@ -93,7 +94,7 @@ export function RateSelector() {
 
   async function handleSaveManual(e: React.FormEvent) {
     e.preventDefault();
-    const parsed = Number(manualInput);
+    const parsed = parseDecimalInput(manualInput);
     if (parsed > 0) {
       setCustomRate(parsed, true);
       await saveExchangeRate(parsed, 'CUSTOM');
@@ -231,12 +232,11 @@ export function RateSelector() {
               </div>
               <div className="flex items-center gap-2">
                 <input
-                  type="number"
-                  step="0.01"
-                  min="0.01"
+                  type="text"
+                  inputMode="decimal"
                   value={manualInput}
-                  onChange={(e) => setManualInput(e.target.value)}
-                  placeholder="Ej. 950.00"
+                  onChange={(e) => setManualInput(sanitizeDecimalInput(e.target.value))}
+                  placeholder="Ej. 950,00"
                   className="flex-1 rounded-[10px] border hairline bg-[#111214] px-3 py-1.5 font-mono text-xs tabular-nums text-[#F4F4F5] outline-none focus:border-[#2DD4BF]/60"
                 />
                 <button

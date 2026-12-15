@@ -17,6 +17,7 @@ import {
   saveRecurringItem,
 } from '../../db/repository';
 import { syncNow } from '../../db/syncEngine';
+import { parseDecimalInput, sanitizeDecimalInput } from '../../lib/numbers';
 import { toLocalDateInputValue } from '../../lib/dates';
 import { useAppStore } from '../../store/useAppStore';
 import { ModalShell } from '../../components/MotionPrimitives';
@@ -212,7 +213,7 @@ export function RecurringPanel() {
     const acc1 = accountMap.get(nextAcc1Id);
     const acc2 = accountMap.get(nextAcc2Id);
     if (!acc1 || !acc2) return;
-    const amt1 = Number(nextAmount1Str) || 0;
+    const amt1 = parseDecimalInput(nextAmount1Str) || 0;
     const paidInItemCurrency = convertCurrency(amt1, acc1.currency, payingItem.currency, usdToVesRate);
     const remainingInItemCurrency = Math.max(0, payingItem.amount - paidInItemCurrency);
     const remInAcc2 = convertCurrency(
@@ -226,13 +227,14 @@ export function RecurringPanel() {
 
   async function handleSave(e: React.FormEvent) {
     e.preventDefault();
-    if (!title.trim() || !Number(amount)) return;
+    const parsedAmount = parseDecimalInput(amount);
+    if (!title.trim() || !(parsedAmount > 0)) return;
 
     await saveRecurringItem({
       id: editingItem?.id,
       type,
       title: title.trim(),
-      amount: Number(amount),
+      amount: parsedAmount,
       currency,
       frequency,
       nextDueDate: new Date(`${nextDueDate}T12:00:00`).toISOString(),
@@ -258,13 +260,13 @@ export function RecurringPanel() {
 
     try {
       if (splitPay && payingItem.type === 'EXPENSE') {
-        const amt1 = Number(payAmount1);
-        const amt2 = Number(payAmount2);
+        const amt1 = parseDecimalInput(payAmount1);
+        const amt2 = parseDecimalInput(payAmount2);
         if (!payAccount2Id || payAccount2Id === payAccountId) {
           setPayError('Elige dos cuentas diferentes para dividir el pago.');
           return;
         }
-        if (amt1 <= 0 || amt2 <= 0) {
+        if (!(amt1 > 0) || !(amt2 > 0)) {
           setPayError('Ingresa montos mayores a 0 en ambas cuentas.');
           return;
         }
@@ -510,12 +512,11 @@ export function RecurringPanel() {
               <label className="block text-xs text-[#A1A6B0]">Monto</label>
               <input
                 required
-                type="number"
-                step="0.01"
-                min="0.01"
+                type="text"
+                inputMode="decimal"
                 value={amount}
-                onChange={(e) => setAmount(e.target.value)}
-                placeholder="35.00"
+                onChange={(e) => setAmount(sanitizeDecimalInput(e.target.value))}
+                placeholder="35,00"
                 className="w-full rounded-[10px] border hairline bg-[#111214] px-3 py-2 font-mono text-sm tabular-nums text-[#F4F4F5] outline-none focus:border-[#2DD4BF]/60"
               />
             </div>
@@ -631,8 +632,8 @@ export function RecurringPanel() {
             acc1 !== undefined &&
             singleConverted > bal1 + 0.001;
 
-          const amt1Num = Number(payAmount1) || 0;
-          const amt2Num = Number(payAmount2) || 0;
+          const amt1Num = parseDecimalInput(payAmount1) || 0;
+          const amt2Num = parseDecimalInput(payAmount2) || 0;
           const insufficientSplit1 =
             splitPay &&
             payingItem.type === 'EXPENSE' &&
@@ -768,15 +769,15 @@ export function RecurringPanel() {
                         Monto en {acc1?.currency ?? 'Cuenta 1'}
                       </label>
                       <input
-                        type="number"
-                        step="0.01"
-                        min="0.01"
+                        type="text"
+                        inputMode="decimal"
                         required
                         value={payAmount1}
                         onChange={(e) => {
-                          setPayAmount1(e.target.value);
+                          const val = sanitizeDecimalInput(e.target.value);
+                          setPayAmount1(val);
                           setPayError(null);
-                          recalcSplitSecond(payAccountId, e.target.value, payAccount2Id);
+                          recalcSplitSecond(payAccountId, val, payAccount2Id);
                         }}
                         className="w-full rounded-[10px] border hairline bg-[#111214] px-3 py-2 font-mono text-sm text-[#F4F4F5] outline-none focus:border-[#2DD4BF]/60"
                       />
@@ -788,14 +789,13 @@ export function RecurringPanel() {
                           Equivalente ({payingItem.currency})
                         </label>
                         <input
-                          type="number"
-                          step="0.01"
-                          min="0.01"
+                          type="text"
+                          inputMode="decimal"
                           value={
-                            Number(payAmount1) > 0
+                            parseDecimalInput(payAmount1) > 0
                               ? String(
                                   convertCurrency(
-                                    Number(payAmount1),
+                                    parseDecimalInput(payAmount1),
                                     acc1.currency,
                                     payingItem.currency,
                                     usdToVesRate
@@ -804,7 +804,7 @@ export function RecurringPanel() {
                               : ''
                           }
                           onChange={(e) => {
-                            const valInItem = Number(e.target.value);
+                            const valInItem = parseDecimalInput(sanitizeDecimalInput(e.target.value));
                             setPayError(null);
                             if (valInItem > 0) {
                               const inAcc1 = String(
@@ -856,13 +856,12 @@ export function RecurringPanel() {
                       Monto desde {acc2?.name ?? 'Cuenta 2'} ({acc2?.currency ?? ''})
                     </label>
                     <input
-                      type="number"
-                      step="0.01"
-                      min="0.01"
+                      type="text"
+                      inputMode="decimal"
                       required
                       value={payAmount2}
                       onChange={(e) => {
-                        setPayAmount2(e.target.value);
+                        setPayAmount2(sanitizeDecimalInput(e.target.value));
                         setPayError(null);
                       }}
                       className="w-full rounded-[10px] border hairline bg-[#111214] px-3 py-2 font-mono text-sm text-[#F4F4F5] outline-none focus:border-[#2DD4BF]/60"

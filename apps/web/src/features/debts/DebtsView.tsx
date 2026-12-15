@@ -14,6 +14,7 @@ import {
 import { db } from '../../db/database';
 import { deleteDebt, recordDebtPayment, saveDebt } from '../../db/repository';
 import { syncNow } from '../../db/syncEngine';
+import { parseDecimalInput, sanitizeDecimalInput } from '../../lib/numbers';
 import { useAppStore } from '../../store/useAppStore';
 import { EASE_EXACT, ModalShell } from '../../components/MotionPrimitives';
 import { ConfirmModal } from '../../components/ConfirmModal';
@@ -139,14 +140,15 @@ export function DebtsView() {
 
   async function handleCreateDebt(e: React.FormEvent) {
     e.preventDefault();
-    if (!personName.trim() || !Number(totalAmount)) return;
+    const parsedTotal = parseDecimalInput(totalAmount);
+    if (!personName.trim() || !(parsedTotal > 0)) return;
     await saveDebt({
       id: editingDebt?.id,
       categoryId: categoryId || null,
       direction: editingDebt?.direction ?? tab,
       personName: personName.trim(),
       description: description.trim() || 'Préstamo',
-      totalAmount: Number(totalAmount),
+      totalAmount: parsedTotal,
       currency,
       status: editingDebt?.status ?? 'OPEN',
       startDate: editingDebt?.startDate ?? new Date().toISOString(),
@@ -163,16 +165,18 @@ export function DebtsView() {
 
   async function handleRecordPayment(e: React.FormEvent) {
     e.preventDefault();
-    if (!payingDebt || !Number(payAmount)) return;
+    const parsedPayAmount = parseDecimalInput(payAmount);
+    if (!payingDebt || !(parsedPayAmount > 0)) return;
     setPayError(null);
     const selectedAcc = accounts.find((a) => a.id === payAccountId);
     const isCross = selectedAcc && selectedAcc.currency !== payingDebt.currency;
+    const parsedPayAccountAmount = parseDecimalInput(payAccountAmount);
     try {
       await recordDebtPayment({
         debt: payingDebt,
-        amount: Number(payAmount),
+        amount: parsedPayAmount,
         accountId: payAccountId || undefined,
-        accountAmount: isCross && Number(payAccountAmount) > 0 ? Number(payAccountAmount) : undefined,
+        accountAmount: isCross && parsedPayAccountAmount > 0 ? parsedPayAccountAmount : undefined,
         exchangeRate: usdToVesRate,
         notes: payNotes.trim() || undefined,
       });
@@ -471,11 +475,11 @@ export function DebtsView() {
               <label className="block text-xs text-[#A1A6B0]">Monto total</label>
               <input
                 required
-                type="number"
-                step="0.01"
-                min="0.01"
+                type="text"
+                inputMode="decimal"
                 value={totalAmount}
-                onChange={(e) => setTotalAmount(e.target.value)}
+                onChange={(e) => setTotalAmount(sanitizeDecimalInput(e.target.value))}
+                placeholder="0,00"
                 className="w-full rounded-[10px] border hairline bg-[#111214] px-3 py-2 font-mono text-sm tabular-nums text-[#F4F4F5] outline-none focus:border-[#2DD4BF]/60"
               />
             </div>
@@ -542,10 +546,11 @@ export function DebtsView() {
           const selectedAcc = accounts.find((a) => a.id === payAccountId);
           const isCrossCurrency = Boolean(selectedAcc && selectedAcc.currency !== payingDebt.currency);
           const available = selectedAcc ? (balanceMap.get(selectedAcc.id) ?? 0) : 0;
-          const payAmtNum = Number(payAmount) || 0;
+          const payAmtNum = parseDecimalInput(payAmount) || 0;
+          const payAccAmtNum = parseDecimalInput(payAccountAmount) || 0;
           const requiredInAcc =
-            isCrossCurrency && Number(payAccountAmount) > 0
-              ? Number(payAccountAmount)
+            isCrossCurrency && payAccAmtNum > 0
+              ? payAccAmtNum
               : selectedAcc && payAmtNum > 0
                 ? convertCurrency(payAmtNum, payingDebt.currency, selectedAcc.currency, usdToVesRate)
                 : 0;
@@ -563,16 +568,15 @@ export function DebtsView() {
                   </label>
                   <input
                     required
-                    type="number"
-                    step="0.01"
-                    min="0.01"
+                    type="text"
+                    inputMode="decimal"
                     value={payAmount}
                     onChange={(e) => {
-                      const val = e.target.value;
+                      const val = sanitizeDecimalInput(e.target.value);
                       setPayAmount(val);
                       setPayError(null);
                       if (selectedAcc && selectedAcc.currency !== payingDebt.currency) {
-                        const num = Number(val);
+                        const num = parseDecimalInput(val);
                         setPayAccountAmount(
                           num > 0
                             ? String(
@@ -587,6 +591,7 @@ export function DebtsView() {
                         );
                       }
                     }}
+                    placeholder="0,00"
                     className="w-full rounded-[10px] border hairline bg-[#111214] px-3 py-2 font-mono text-sm tabular-nums text-[#F4F4F5] outline-none focus:border-[#2DD4BF]/60"
                   />
                 </div>
@@ -598,15 +603,14 @@ export function DebtsView() {
                     </label>
                     <input
                       required
-                      type="number"
-                      step="0.01"
-                      min="0.01"
+                      type="text"
+                      inputMode="decimal"
                       value={payAccountAmount}
                       onChange={(e) => {
-                        const val = e.target.value;
+                        const val = sanitizeDecimalInput(e.target.value);
                         setPayAccountAmount(val);
                         setPayError(null);
-                        const num = Number(val);
+                        const num = parseDecimalInput(val);
                         setPayAmount(
                           num > 0
                             ? String(

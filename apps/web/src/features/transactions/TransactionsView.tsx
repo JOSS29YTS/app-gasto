@@ -341,10 +341,10 @@ export function TransactionsView() {
                 return (
                   <div
                     key={tx.id}
-                    className="px-5 py-3.5 flex items-center justify-between gap-4 hover:bg-[#1E2024]/50 transition-colors"
+                    className="px-4 sm:px-5 py-3.5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5 sm:gap-4 hover:bg-[#1E2024]/50 transition-colors"
                   >
-                    <div className="flex items-center gap-3 min-w-0">
-                      <span className="h-9 w-9 rounded-[10px] bg-[#1E2024] border hairline flex items-center justify-center shrink-0 text-[#A1A6B0]">
+                    <div className="flex items-start sm:items-center gap-3 min-w-0 flex-1">
+                      <span className="h-9 w-9 rounded-[10px] bg-[#1E2024] border hairline flex items-center justify-center shrink-0 text-[#A1A6B0] mt-0.5 sm:mt-0">
                         {tx.type === 'INCOME' ? (
                           <ArrowDownLeft className="h-4 w-4 text-[#2DD4BF]" strokeWidth={1.5} />
                         ) : tx.type === 'TRANSFER' ? (
@@ -353,16 +353,19 @@ export function TransactionsView() {
                           <ArrowUpRight className="h-4 w-4" strokeWidth={1.5} />
                         )}
                       </span>
-                      <div className="min-w-0">
-                        <p className="text-sm text-[#F4F4F5] truncate">{tx.description}</p>
-                        <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-[#6C717C] mt-0.5">
-                          <span>
+                      <div className="min-w-0 flex-1">
+                        <p className="text-sm font-medium text-[#F4F4F5] leading-snug break-words sm:truncate">
+                          {tx.description}
+                        </p>
+                        <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs text-[#6C717C] mt-1">
+                          <span className="text-[#A1A6B0]">
                             {origin?.name ?? 'Cuenta'}
                             {dest ? ` → ${dest.name}` : ''}
                           </span>
                           {card && (
                             <span className="inline-flex items-center gap-1 text-[#A1A6B0]">
-                              <CreditCard className="h-3 w-3" strokeWidth={1.5} />
+                              <span aria-hidden="true">•</span>
+                              <CreditCard className="h-3 w-3 shrink-0" strokeWidth={1.5} />
                               {card.alias}
                             </span>
                           )}
@@ -372,10 +375,10 @@ export function TransactionsView() {
                       </div>
                     </div>
 
-                    <div className="flex items-center gap-3 shrink-0">
-                      <div className="text-right">
+                    <div className="flex items-center justify-between sm:justify-end gap-3 pl-12 sm:pl-0 shrink-0">
+                      <div className="text-left sm:text-right shrink-0">
                         <p
-                          className={`font-mono text-sm tabular-nums ${
+                          className={`font-mono text-[15px] sm:text-sm font-medium tabular-nums whitespace-nowrap ${
                             tx.type === 'INCOME' ? 'text-[#2DD4BF]' : 'text-[#F4F4F5]'
                           }`}
                         >
@@ -385,12 +388,12 @@ export function TransactionsView() {
                         {tx.type === 'TRANSFER' &&
                           tx.destinationAmount &&
                           tx.destinationCurrency && (
-                            <p className="font-mono text-[11px] tabular-nums text-[#6C717C]">
+                            <p className="font-mono text-[11px] tabular-nums text-[#6C717C] whitespace-nowrap">
                               → {formatCurrency(tx.destinationAmount, tx.destinationCurrency)}
                             </p>
                           )}
                       </div>
-                      <div className="flex items-center gap-0.5">
+                      <div className="flex items-center gap-0.5 shrink-0">
                         <button
                           type="button"
                           onClick={() => openEditTx(tx)}
