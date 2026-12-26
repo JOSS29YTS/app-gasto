@@ -1,7 +1,7 @@
 {
   "name": "app-gasto",
   "private": true,
-  "packageManager": "pnpm@9.15.0",
+  "packageManager": "pnpm@11.1.2",
   "scripts": {
     "dev": "turbo run dev",
     "dev:api": "pnpm --filter @app-gasto/api dev",
@@ -16,5 +16,20 @@
   "devDependencies": {
     "turbo": "^2.3.3",
     "typescript": "^5.7.2"
+  },
+  "pnpm": {
+    "onlyBuiltDependencies": [
+      "@prisma/client",
+      "@prisma/engines",
+      "esbuild",
+      "prisma"
+    ],
+    "overrides": {
+      "fast-jwt": ">=6.3.8",
+      "deepmerge-ts": ">=8.0.0",
+      "effect": "^3.22.1",
+      "glob": ">=13.0.7",
+      "minimatch": ">=11.0.8"
+    }
   }
 }

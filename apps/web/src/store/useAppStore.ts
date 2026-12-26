@@ -43,6 +43,7 @@ interface AppState {
 
   setSession: (user: AuthUser, accessToken: string, refreshToken: string) => void;
   setAccessToken: (accessToken: string) => void;
+  setRefreshToken: (refreshToken: string | null) => void;
   enterLocalMode: (name?: string) => void;
   logout: () => void;
 
@@ -100,6 +101,7 @@ export const useAppStore = create<AppState>()(
         }),
 
       setAccessToken: (accessToken) => set({ accessToken }),
+      setRefreshToken: (refreshToken) => set({ refreshToken }),
 
       enterLocalMode: (name = 'Cuenta local') =>
         set({
@@ -182,17 +184,24 @@ export const useAppStore = create<AppState>()(
     }),
     {
       name: 'app-gasto-session-v1',
-      partialize: (state) => ({
-        mode: state.mode,
-        user: state.user,
-        accessToken: state.accessToken,
-        refreshToken: state.refreshToken,
-        rates: state.rates,
-        activeRateKey: state.activeRateKey,
-        ratesUpdatedAt: state.ratesUpdatedAt,
-        usdToVesRate: state.usdToVesRate,
-        lastSyncAt: state.lastSyncAt,
-      }),
+      partialize: (state) => {
+        const isNativeShell =
+          typeof window !== 'undefined' &&
+          ('Capacitor' in window || '__TAURI_INTERNALS__' in window);
+        return {
+          mode: state.mode,
+          user: state.user,
+          // En web, el refreshToken vive en cookie HttpOnly y el accessToken en memoria;
+          // solo en apps nativas (Capacitor/Tauri) se persiste como respaldo.
+          accessToken: isNativeShell ? state.accessToken : null,
+          refreshToken: isNativeShell ? state.refreshToken : null,
+          rates: state.rates,
+          activeRateKey: state.activeRateKey,
+          ratesUpdatedAt: state.ratesUpdatedAt,
+          usdToVesRate: state.usdToVesRate,
+          lastSyncAt: state.lastSyncAt,
+        };
+      },
     }
   )
 );

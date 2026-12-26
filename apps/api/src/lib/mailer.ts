@@ -89,9 +89,10 @@ export async function sendPasswordResetCodeEmail(params: {
   const safeName = escapeHtml(params.fullName);
 
   if (!mailer) {
-    console.info(
-      `[mailer] SMTP no configurado. Código de recuperación para ${params.to}: ${params.code}`
-    );
+    if (process.env.NODE_ENV === 'production') {
+      throw new Error('SMTP no configurado en producción.');
+    }
+    console.info(`[mailer] SMTP no configurado (entorno dev). Correo omitido para ${params.to}`);
     return;
   }
 

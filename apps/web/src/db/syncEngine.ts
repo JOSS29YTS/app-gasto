@@ -7,7 +7,7 @@ let syncInFlightPromise: Promise<boolean> | null = null;
 
 export async function syncNow(): Promise<boolean> {
   const state = useAppStore.getState();
-  if (state.mode !== 'cloud' || !state.accessToken) return false;
+  if (state.mode !== 'cloud') return false;
   if (!navigator.onLine) {
     state.setSyncState('offline');
     return false;

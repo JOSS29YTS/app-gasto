@@ -10,141 +10,235 @@ export const DebtDirectionEnum = z.enum(['I_OWE', 'OWED_TO_ME']);
 export const DebtStatusEnum = z.enum(['OPEN', 'PARTIAL', 'PAID']);
 export const RecurringFrequencyEnum = z.enum(['WEEKLY', 'BIWEEKLY', 'MONTHLY', 'YEARLY']);
 
+const ISO_DATETIME_REGEX =
+  /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.\d{1,9})?(?:Z|[+-](?:[01]\d|2[0-3]):[0-5]\d)$/;
+
+const ISO_DATE_ONLY_REGEX = /^(\d{4})-(\d{2})-(\d{2})$/;
+
+function isValidCalendarDate(year: number, month: number, day: number): boolean {
+  if (year < 1970 || year > 2100) return false;
+  if (month < 1 || month > 12) return false;
+  if (day < 1 || day > 31) return false;
+  const date = new Date(Date.UTC(year, month - 1, day));
+  return (
+    date.getUTCFullYear() === year &&
+    date.getUTCMonth() === month - 1 &&
+    date.getUTCDate() === day
+  );
+}
+
+/**
+ * Valida una fecha ISO 8601 completa rechazando fechas imposibles de calendario
+ * como 2024-02-31T00:00:00.000Z o 2025-02-29T12:00:00Z.
+ */
+export function isValidStrictIsoDatetime(value: string): boolean {
+  const match = ISO_DATETIME_REGEX.exec(value);
+  if (!match) return false;
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  const hour = Number(match[4]);
+  const minute = Number(match[5]);
+  const second = Number(match[6]);
+  if (hour > 23 || minute > 59 || second > 59) return false;
+  if (!isValidCalendarDate(year, month, day)) return false;
+  return !Number.isNaN(Date.parse(value));
+}
+
+/**
+ * Valida tanto ISO datetime como YYYY-MM-DD estricto (usado en query params como ?since=).
+ */
+export function isValidStrictIsoDateOrDatetime(value: string): boolean {
+  if (isValidStrictIsoDatetime(value)) return true;
+  const match = ISO_DATE_ONLY_REGEX.exec(value);
+  if (!match) return false;
+  return isValidCalendarDate(Number(match[1]), Number(match[2]), Number(match[3]));
+}
+
+export const strictIsoDatetimeSchema = z
+  .string()
+  .refine(isValidStrictIsoDatetime, { message: 'Fecha ISO 8601 inválida o inexistente en calendario' });
+
+export const strictIsoDateOrDatetimeSchema = z
+  .string()
+  .refine(isValidStrictIsoDateOrDatetime, {
+    message: 'Fecha inválida o inexistente en calendario',
+  });
+
+const hexColorSchema = z
+  .string()
+  .regex(/^#[0-9A-Fa-f]{6}$/, 'Color hexadecimal inválido');
+
+const MAX_MONEY_AMOUNT = 999_999_999_999;
+const MAX_EXCHANGE_RATE = 1_000_000_000;
+const MAX_SYNC_BATCH = 500;
+
+const positiveMoneySchema = z.number().finite().positive().max(MAX_MONEY_AMOUNT);
+const nonNegativeMoneySchema = z.number().finite().min(0).max(MAX_MONEY_AMOUNT);
+const signedMoneySchema = z.number().finite().min(-MAX_MONEY_AMOUNT).max(MAX_MONEY_AMOUNT);
+const positiveRateSchema = z.number().finite().positive().max(MAX_EXCHANGE_RATE);
+
 // Auth
 export const registerSchema = z.object({
-  email: z.string().email('Correo inválido').toLowerCase().trim(),
-  password: z.string().min(8, 'La contraseña debe tener al menos 8 caracteres'),
-  fullName: z.string().min(2, 'Ingresa tu nombre').max(80).trim(),
+  email: z.string().trim().toLowerCase().email('Correo inválido').max(254),
+  password: z
+    .string()
+    .min(8, 'La contraseña debe tener al menos 8 caracteres')
+    .max(128, 'La contraseña no puede superar los 128 caracteres'),
+  fullName: z.string().trim().min(2, 'Ingresa tu nombre').max(80),
   primaryCurrency: CurrencyEnum.default('USD'),
   secondaryCurrency: CurrencyEnum.default('VES'),
 });
 
 export const loginSchema = z.object({
-  email: z.string().email('Correo inválido').toLowerCase().trim(),
-  password: z.string().min(1, 'Ingresa tu contraseña'),
+  email: z.string().trim().toLowerCase().email('Correo inválido').max(254),
+  password: z.string().min(1, 'Ingresa tu contraseña').max(128),
   deviceInfo: z.string().max(120).optional(),
 });
 
 export const refreshTokenSchema = z.object({
-  refreshToken: z.string().min(10),
+  refreshToken: z.string().min(10).max(512),
 });
 
 export const forgotPasswordSchema = z.object({
-  email: z.string().email('Correo inválido').toLowerCase().trim(),
+  email: z.string().trim().toLowerCase().email('Correo inválido').max(254),
 });
 
 export const resetPasswordSchema = z.object({
-  email: z.string().email('Correo inválido').toLowerCase().trim(),
+  email: z.string().trim().toLowerCase().email('Correo inválido').max(254),
   code: z.string().trim().regex(/^\d{6}$/, 'El código debe tener 6 dígitos'),
-  newPassword: z.string().min(8, 'La contraseña debe tener al menos 8 caracteres'),
+  newPassword: z
+    .string()
+    .min(8, 'La contraseña debe tener al menos 8 caracteres')
+    .max(128, 'La contraseña no puede superar los 128 caracteres'),
 });
 
 // Entities (Sync-ready with client UUIDs and soft deletes)
 export const accountSchema = z.object({
   id: z.string().uuid(),
-  name: z.string().min(1).max(80),
-  institution: z.string().min(1).max(80),
+  name: z.string().trim().min(1).max(80),
+  institution: z.string().trim().min(1).max(80),
   accountType: AccountTypeEnum,
   currency: CurrencyEnum,
-  initialBalance: z.number().finite(),
-  color: z.string().min(3).max(20).default('#3B82F6'),
-  icon: z.string().min(1).max(40).default('wallet'),
+  initialBalance: signedMoneySchema,
+  color: hexColorSchema.default('#3B82F6'),
+  icon: z.string().trim().min(1).max(40).default('wallet'),
   isArchived: z.boolean().default(false),
-  createdAt: z.string().datetime(),
-  updatedAt: z.string().datetime(),
-  deletedAt: z.string().datetime().nullable().optional(),
+  createdAt: strictIsoDatetimeSchema,
+  updatedAt: strictIsoDatetimeSchema,
+  deletedAt: strictIsoDatetimeSchema.nullable().optional(),
 });
 
 export const cardSchema = z.object({
   id: z.string().uuid(),
   accountId: z.string().uuid().nullable().optional(),
-  alias: z.string().min(1).max(80),
+  alias: z.string().trim().min(1).max(80),
   cardType: CardTypeEnum,
   brand: CardBrandEnum.default('VISA'),
   lastFour: z.string().regex(/^\d{4}$/, 'Deben ser 4 dígitos'),
   currency: CurrencyEnum,
-  creditLimit: z.number().nonnegative().nullable().optional(),
+  creditLimit: nonNegativeMoneySchema.nullable().optional(),
   billingDay: z.number().int().min(1).max(31).nullable().optional(),
   dueDay: z.number().int().min(1).max(31).nullable().optional(),
-  expiryMonthYear: z.string().max(7).nullable().optional(),
-  color: z.string().min(3).max(20).default('#1E293B'),
+  expiryMonthYear: z
+    .string()
+    .regex(/^(0[1-9]|1[0-2])\/(\d{2}|\d{4})$/, 'Formato de vencimiento inválido (MM/AA)')
+    .nullable()
+    .optional(),
+  color: hexColorSchema.default('#1E293B'),
   isActive: z.boolean().default(true),
-  createdAt: z.string().datetime(),
-  updatedAt: z.string().datetime(),
-  deletedAt: z.string().datetime().nullable().optional(),
+  createdAt: strictIsoDatetimeSchema,
+  updatedAt: strictIsoDatetimeSchema,
+  deletedAt: strictIsoDatetimeSchema.nullable().optional(),
 });
 
 export const categorySchema = z.object({
   id: z.string().uuid(),
-  name: z.string().min(1).max(60),
+  name: z.string().trim().min(1).max(60),
   type: CategoryTypeEnum,
-  icon: z.string().min(1).max(40).default('tag'),
-  color: z.string().min(3).max(20).default('#64748B'),
+  icon: z.string().trim().min(1).max(40).default('tag'),
+  color: hexColorSchema.default('#64748B'),
   isDefault: z.boolean().default(false),
-  createdAt: z.string().datetime(),
-  updatedAt: z.string().datetime(),
-  deletedAt: z.string().datetime().nullable().optional(),
+  createdAt: strictIsoDatetimeSchema,
+  updatedAt: strictIsoDatetimeSchema,
+  deletedAt: strictIsoDatetimeSchema.nullable().optional(),
 });
 
-export const transactionSchema = z.object({
-  id: z.string().uuid(),
-  accountId: z.string().uuid(),
-  destinationAccountId: z.string().uuid().nullable().optional(),
-  cardId: z.string().uuid().nullable().optional(),
-  categoryId: z.string().uuid().nullable().optional(),
-  type: TransactionTypeEnum,
-  amount: z.number().positive(),
-  currency: CurrencyEnum,
-  destinationAmount: z.number().positive().nullable().optional(),
-  destinationCurrency: CurrencyEnum.nullable().optional(),
-  exchangeRate: z.number().positive().nullable().optional(),
-  feeAmount: z.number().nonnegative().default(0),
-  description: z.string().min(1).max(160),
-  notes: z.string().max(500).nullable().optional(),
-  transactionDate: z.string().datetime(),
-  createdAt: z.string().datetime(),
-  updatedAt: z.string().datetime(),
-  deletedAt: z.string().datetime().nullable().optional(),
-});
+export const transactionSchema = z
+  .object({
+    id: z.string().uuid(),
+    accountId: z.string().uuid(),
+    destinationAccountId: z.string().uuid().nullable().optional(),
+    cardId: z.string().uuid().nullable().optional(),
+    categoryId: z.string().uuid().nullable().optional(),
+    type: TransactionTypeEnum,
+    amount: positiveMoneySchema,
+    currency: CurrencyEnum,
+    destinationAmount: positiveMoneySchema.nullable().optional(),
+    destinationCurrency: CurrencyEnum.nullable().optional(),
+    exchangeRate: positiveRateSchema.nullable().optional(),
+    feeAmount: nonNegativeMoneySchema.default(0),
+    description: z.string().trim().min(1).max(160),
+    notes: z.string().max(500).nullable().optional(),
+    transactionDate: strictIsoDatetimeSchema,
+    createdAt: strictIsoDatetimeSchema,
+    updatedAt: strictIsoDatetimeSchema,
+    deletedAt: strictIsoDatetimeSchema.nullable().optional(),
+  })
+  .refine(
+    (t) =>
+      Boolean(t.deletedAt) ||
+      t.type !== 'TRANSFER' ||
+      (Boolean(t.destinationAccountId) && t.destinationAccountId !== t.accountId),
+    {
+      message: 'Una transferencia requiere una cuenta destino distinta a la cuenta origen',
+      path: ['destinationAccountId'],
+    }
+  );
 
 export const debtSchema = z.object({
   id: z.string().uuid(),
   categoryId: z.string().uuid().nullable().optional(),
   direction: DebtDirectionEnum,
-  personName: z.string().min(1).max(100),
-  description: z.string().min(1).max(200),
-  totalAmount: z.number().positive(),
+  personName: z.string().trim().min(1).max(100),
+  description: z.string().trim().min(1).max(200),
+  totalAmount: positiveMoneySchema,
   currency: CurrencyEnum,
   status: DebtStatusEnum.default('OPEN'),
-  startDate: z.string().datetime(),
-  dueDate: z.string().datetime().nullable().optional(),
-  createdAt: z.string().datetime(),
-  updatedAt: z.string().datetime(),
-  deletedAt: z.string().datetime().nullable().optional(),
+  startDate: strictIsoDatetimeSchema,
+  dueDate: strictIsoDatetimeSchema.nullable().optional(),
+  createdAt: strictIsoDatetimeSchema,
+  updatedAt: strictIsoDatetimeSchema,
+  deletedAt: strictIsoDatetimeSchema.nullable().optional(),
 });
 
 export const debtPaymentSchema = z.object({
   id: z.string().uuid(),
   debtId: z.string().uuid(),
   transactionId: z.string().uuid().nullable().optional(),
-  amount: z.number().positive(),
-  exchangeRate: z.number().positive().nullable().optional(),
-  paymentDate: z.string().datetime(),
+  amount: positiveMoneySchema,
+  exchangeRate: positiveRateSchema.nullable().optional(),
+  paymentDate: strictIsoDatetimeSchema,
   notes: z.string().max(300).nullable().optional(),
-  createdAt: z.string().datetime(),
-  updatedAt: z.string().datetime(),
-  deletedAt: z.string().datetime().nullable().optional(),
+  createdAt: strictIsoDatetimeSchema,
+  updatedAt: strictIsoDatetimeSchema,
+  deletedAt: strictIsoDatetimeSchema.nullable().optional(),
 });
 
-export const exchangeRateSchema = z.object({
-  id: z.string().uuid(),
-  baseCurrency: CurrencyEnum,
-  quoteCurrency: CurrencyEnum,
-  rate: z.number().positive(),
-  source: z.string().min(1).max(40).default('MANUAL'),
-  effectiveAt: z.string().datetime(),
-  createdAt: z.string().datetime(),
-});
+export const exchangeRateSchema = z
+  .object({
+    id: z.string().uuid(),
+    baseCurrency: CurrencyEnum,
+    quoteCurrency: CurrencyEnum,
+    rate: positiveRateSchema,
+    source: z.string().trim().min(1).max(40).default('MANUAL'),
+    effectiveAt: strictIsoDatetimeSchema,
+    createdAt: strictIsoDatetimeSchema,
+  })
+  .refine((r) => r.baseCurrency !== r.quoteCurrency, {
+    message: 'La moneda base y la cotizada deben ser distintas',
+    path: ['quoteCurrency'],
+  });
 
 export const recurringItemSchema = z.object({
   id: z.string().uuid(),
@@ -152,33 +246,33 @@ export const recurringItemSchema = z.object({
   cardId: z.string().uuid().nullable().optional(),
   categoryId: z.string().uuid().nullable().optional(),
   type: CategoryTypeEnum, // EXPENSE | INCOME
-  title: z.string().min(1).max(120),
-  amount: z.number().positive(),
+  title: z.string().trim().min(1).max(120),
+  amount: positiveMoneySchema,
   currency: CurrencyEnum,
   frequency: RecurringFrequencyEnum.default('MONTHLY'),
-  nextDueDate: z.string().datetime(),
-  lastPaidAt: z.string().datetime().nullable().optional(),
+  nextDueDate: strictIsoDatetimeSchema,
+  lastPaidAt: strictIsoDatetimeSchema.nullable().optional(),
   notes: z.string().max(300).nullable().optional(),
   isActive: z.boolean().default(true),
-  createdAt: z.string().datetime(),
-  updatedAt: z.string().datetime(),
-  deletedAt: z.string().datetime().nullable().optional(),
+  createdAt: strictIsoDatetimeSchema,
+  updatedAt: strictIsoDatetimeSchema,
+  deletedAt: strictIsoDatetimeSchema.nullable().optional(),
 });
 
 // Sync protocol
 export const syncPushPayloadSchema = z.object({
-  accounts: z.array(accountSchema).default([]),
-  cards: z.array(cardSchema).default([]),
-  categories: z.array(categorySchema).default([]),
-  transactions: z.array(transactionSchema).default([]),
-  debts: z.array(debtSchema).default([]),
-  debtPayments: z.array(debtPaymentSchema).default([]),
-  exchangeRates: z.array(exchangeRateSchema).default([]),
-  recurringItems: z.array(recurringItemSchema).default([]),
+  accounts: z.array(accountSchema).max(MAX_SYNC_BATCH).default([]),
+  cards: z.array(cardSchema).max(MAX_SYNC_BATCH).default([]),
+  categories: z.array(categorySchema).max(MAX_SYNC_BATCH).default([]),
+  transactions: z.array(transactionSchema).max(MAX_SYNC_BATCH).default([]),
+  debts: z.array(debtSchema).max(MAX_SYNC_BATCH).default([]),
+  debtPayments: z.array(debtPaymentSchema).max(MAX_SYNC_BATCH).default([]),
+  exchangeRates: z.array(exchangeRateSchema).max(MAX_SYNC_BATCH).default([]),
+  recurringItems: z.array(recurringItemSchema).max(MAX_SYNC_BATCH).default([]),
 });
 
 export const syncPullResponseSchema = syncPushPayloadSchema.extend({
-  serverTime: z.string().datetime(),
+  serverTime: strictIsoDatetimeSchema,
 });
 
 export type RegisterInput = z.infer<typeof registerSchema>;

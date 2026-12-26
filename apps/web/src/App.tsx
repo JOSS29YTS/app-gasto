@@ -85,10 +85,8 @@ export function App() {
   }
 
   async function handleLogout() {
-    if (mode === 'cloud' && refreshToken) {
-      await authApi.logout(refreshToken).catch(() => {});
-    }
     if (mode === 'cloud') {
+      await authApi.logout(refreshToken).catch(() => {});
       await clearLocalUserData();
     }
     setGuestScreen('landing');

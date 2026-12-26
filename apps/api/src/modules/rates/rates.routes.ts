@@ -8,6 +8,7 @@ interface LiveRatesPayload {
 }
 
 const CACHE_TTL_MS = 5 * 60 * 1000;
+const FORCE_COOLDOWN_MS = 30 * 1000;
 let cachedRates: { data: LiveRatesPayload; fetchedAt: number } | null = null;
 
 function round2(val: unknown): number | null {
@@ -65,19 +66,33 @@ async function fetchLiveRates(): Promise<LiveRatesPayload> {
 }
 
 export async function ratesRoutes(app: FastifyInstance) {
-  app.get('/api/v1/rates/live', async (request, reply) => {
-    const { force } = request.query as { force?: string };
-    const now = Date.now();
+  app.get(
+    '/api/v1/rates/live',
+    {
+      config: {
+        rateLimit: {
+          max: 30,
+          timeWindow: '1 minute',
+        },
+      },
+    },
+    async (request, reply) => {
+      const { force } = request.query as { force?: string };
+      const now = Date.now();
 
-    if (force !== '1' && cachedRates && now - cachedRates.fetchedAt < CACHE_TTL_MS) {
-      return reply.send(cachedRates.data);
+      const cacheAge = cachedRates ? now - cachedRates.fetchedAt : Infinity;
+      const canForce = force === '1' && cacheAge >= FORCE_COOLDOWN_MS;
+
+      if (!canForce && cachedRates && cacheAge < CACHE_TTL_MS) {
+        return reply.send(cachedRates.data);
+      }
+
+      const data = await fetchLiveRates();
+      if (data.bcvUsd || data.bcvEur || data.binanceUsdt) {
+        cachedRates = { data, fetchedAt: now };
+      }
+
+      return reply.send(cachedRates?.data ?? data);
     }
-
-    const data = await fetchLiveRates();
-    if (data.bcvUsd || data.bcvEur || data.binanceUsdt) {
-      cachedRates = { data, fetchedAt: now };
-    }
-
-    return reply.send(cachedRates?.data ?? data);
-  });
+  );
 }

@@ -1,15 +1,16 @@
 import { useRef, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { CheckCircle2, Download, Loader2, Upload } from 'lucide-react';
-import type {
-  AccountDTO,
-  CardDTO,
-  CategoryDTO,
-  DebtDTO,
-  DebtPaymentDTO,
-  ExchangeRateDTO,
-  RecurringItemDTO,
-  TransactionDTO,
+import {
+  syncPushPayloadSchema,
+  type AccountDTO,
+  type CardDTO,
+  type CategoryDTO,
+  type DebtDTO,
+  type DebtPaymentDTO,
+  type ExchangeRateDTO,
+  type RecurringItemDTO,
+  type TransactionDTO,
 } from '@app-gasto/shared';
 import { db, type SyncEntityType } from '../db/database';
 import { syncNow } from '../db/syncEngine';
@@ -138,7 +139,13 @@ export function BackupModal({ open, onClose }: BackupModalProps) {
         throw new Error('Este archivo no es un respaldo válido de Kambio.');
       }
 
-      const d = parsed.data;
+      const validated = syncPushPayloadSchema.safeParse(parsed.data);
+      if (!validated.success) {
+        const firstIssue = validated.error.issues[0]?.message ?? 'Datos de respaldo inválidos.';
+        throw new Error(`El archivo de respaldo contiene datos inválidos: ${firstIssue}`);
+      }
+
+      const d = validated.data;
       const now = new Date().toISOString();
       const outboxItems: { key: string; entityType: SyncEntityType; entityId: string; updatedAt: string }[] = [];
 

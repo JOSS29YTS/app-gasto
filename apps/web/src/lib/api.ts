@@ -3,13 +3,13 @@ import { useAppStore, type AuthUser } from '../store/useAppStore';
 const API_URL = (import.meta.env.VITE_API_URL as string | undefined) ?? 'http://localhost:4000';
 
 async function refreshAccessToken(): Promise<string | null> {
-  const { refreshToken, setAccessToken, logout } = useAppStore.getState();
-  if (!refreshToken) return null;
+  const { refreshToken, setAccessToken, setRefreshToken, logout } = useAppStore.getState();
 
   const res = await fetch(`${API_URL}/api/v1/auth/refresh`, {
     method: 'POST',
+    credentials: 'include',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ refreshToken }),
+    body: JSON.stringify(refreshToken ? { refreshToken } : {}),
   });
 
   if (!res.ok) {
@@ -17,8 +17,11 @@ async function refreshAccessToken(): Promise<string | null> {
     return null;
   }
 
-  const data = (await res.json()) as { accessToken: string };
+  const data = (await res.json()) as { accessToken: string; refreshToken?: string };
   setAccessToken(data.accessToken);
+  if (data.refreshToken) {
+    setRefreshToken(data.refreshToken);
+  }
   return data.accessToken;
 }
 
@@ -32,13 +35,21 @@ export async function apiFetch<T>(path: string, init: RequestInit = {}): Promise
     headers.set('Authorization', `Bearer ${state.accessToken}`);
   }
 
-  let res = await fetch(`${API_URL}${path}`, { ...init, headers });
+  let res = await fetch(`${API_URL}${path}`, {
+    ...init,
+    credentials: 'include',
+    headers,
+  });
 
-  if (res.status === 401 && state.refreshToken) {
+  if (res.status === 401 && state.mode === 'cloud' && !path.startsWith('/api/v1/auth/')) {
     const newToken = await refreshAccessToken();
     if (newToken) {
       headers.set('Authorization', `Bearer ${newToken}`);
-      res = await fetch(`${API_URL}${path}`, { ...init, headers });
+      res = await fetch(`${API_URL}${path}`, {
+        ...init,
+        credentials: 'include',
+        headers,
+      });
     }
   }
 
@@ -67,10 +78,10 @@ export const authApi = {
       method: 'POST',
       body: JSON.stringify(payload),
     }),
-  logout: (refreshToken: string) =>
+  logout: (refreshToken?: string | null) =>
     apiFetch<{ ok: boolean }>('/api/v1/auth/logout', {
       method: 'POST',
-      body: JSON.stringify({ refreshToken }),
+      body: JSON.stringify(refreshToken ? { refreshToken } : {}),
     }),
   forgotPassword: (email: string) =>
     apiFetch<{ ok: boolean; message: string }>('/api/v1/auth/forgot-password', {
