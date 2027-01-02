@@ -2,31 +2,65 @@ import { useAppStore, type AuthUser } from '../store/useAppStore';
 
 const API_URL = (import.meta.env.VITE_API_URL as string | undefined) ?? 'http://localhost:4000';
 
-async function refreshAccessToken(): Promise<string | null> {
-  const { refreshToken, setAccessToken, setRefreshToken, logout } = useAppStore.getState();
+let refreshInFlight: Promise<string | null> | null = null;
 
-  const res = await fetch(`${API_URL}/api/v1/auth/refresh`, {
-    method: 'POST',
-    credentials: 'include',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(refreshToken ? { refreshToken } : {}),
+async function refreshAccessToken(): Promise<string | null> {
+  if (refreshInFlight) return refreshInFlight;
+
+  refreshInFlight = (async () => {
+    const { refreshToken, setAccessToken, setRefreshToken, logout } = useAppStore.getState();
+
+    let res: Response;
+    try {
+      res = await fetch(`${API_URL}/api/v1/auth/refresh`, {
+        method: 'POST',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(refreshToken ? { refreshToken } : {}),
+      });
+    } catch {
+      // Error de red o sin conexión: mantener la sesión local sin cerrar sesión
+      return null;
+    }
+
+    if (res.status === 401 || res.status === 403) {
+      logout();
+      return null;
+    }
+
+    if (!res.ok) {
+      // Errores temporales del servidor (ej. 502/503/504 en arranque de Render o 429): no cerrar sesión
+      return null;
+    }
+
+    const data = (await res.json()) as { accessToken: string; refreshToken?: string };
+    setAccessToken(data.accessToken);
+    if (data.refreshToken) {
+      setRefreshToken(data.refreshToken);
+    }
+    return data.accessToken;
+  })().finally(() => {
+    refreshInFlight = null;
   });
 
-  if (!res.ok) {
-    logout();
-    return null;
-  }
-
-  const data = (await res.json()) as { accessToken: string; refreshToken?: string };
-  setAccessToken(data.accessToken);
-  if (data.refreshToken) {
-    setRefreshToken(data.refreshToken);
-  }
-  return data.accessToken;
+  return refreshInFlight;
 }
 
 export async function apiFetch<T>(path: string, init: RequestInit = {}): Promise<T> {
-  const state = useAppStore.getState();
+  const isAuthPath = path.startsWith('/api/v1/auth/');
+  let state = useAppStore.getState();
+
+  // Al reabrir la app/PWA, el accessToken en memoria está vacío: refrescar proactivamente
+  let didRefresh = false;
+  if (!state.accessToken && state.mode === 'cloud' && !isAuthPath) {
+    didRefresh = true;
+    await refreshAccessToken();
+    state = useAppStore.getState();
+    if (!state.accessToken) {
+      throw new Error('No se pudo renovar la sesión. Verifica tu conexión.');
+    }
+  }
+
   const headers = new Headers(init.headers);
   if (!headers.has('Content-Type') && init.body) {
     headers.set('Content-Type', 'application/json');
@@ -41,7 +75,7 @@ export async function apiFetch<T>(path: string, init: RequestInit = {}): Promise
     headers,
   });
 
-  if (res.status === 401 && state.mode === 'cloud' && !path.startsWith('/api/v1/auth/')) {
+  if (res.status === 401 && !didRefresh && state.mode === 'cloud' && !isAuthPath) {
     const newToken = await refreshAccessToken();
     if (newToken) {
       headers.set('Authorization', `Bearer ${newToken}`);

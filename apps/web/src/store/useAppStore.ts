@@ -65,6 +65,38 @@ interface AppState {
   setSyncState: (status: SyncStatus, error?: string | null, lastSyncAt?: string) => void;
 }
 
+function shouldPersistRefreshToken(): boolean {
+  if (typeof window === 'undefined') return false;
+
+  // Apps nativas (Capacitor / Tauri)
+  if ('Capacitor' in window || '__TAURI_INTERNALS__' in window) {
+    return true;
+  }
+
+  // PWA instalada en pantalla de inicio (especialmente iOS Safari standalone)
+  const nav = navigator as Navigator & { standalone?: boolean };
+  if (
+    nav.standalone === true ||
+    window.matchMedia?.('(display-mode: standalone)').matches === true
+  ) {
+    return true;
+  }
+
+  // Si la API está en otro dominio (ej. vercel.app -> onrender.com),
+  // Safari/WebKit (iOS y macOS), Brave y Firefox bloquean cookies de terceros (ITP).
+  const apiUrl = (import.meta.env.VITE_API_URL as string | undefined) ?? 'http://localhost:4000';
+  try {
+    const apiHost = new URL(apiUrl, window.location.origin).hostname;
+    if (apiHost !== window.location.hostname) {
+      return true;
+    }
+  } catch {
+    return true;
+  }
+
+  return false;
+}
+
 export const useAppStore = create<AppState>()(
   persist(
     (set) => ({
@@ -188,13 +220,15 @@ export const useAppStore = create<AppState>()(
         const isNativeShell =
           typeof window !== 'undefined' &&
           ('Capacitor' in window || '__TAURI_INTERNALS__' in window);
+        const persistRefresh = shouldPersistRefreshToken();
         return {
           mode: state.mode,
           user: state.user,
-          // En web, el refreshToken vive en cookie HttpOnly y el accessToken en memoria;
-          // solo en apps nativas (Capacitor/Tauri) se persiste como respaldo.
+          // El accessToken solo se persiste en apps nativas (en web/PWA vive en memoria).
+          // El refreshToken se persiste como respaldo en apps nativas, PWA instalada (iOS)
+          // o cuando la API está en otro dominio (donde Safari/WebKit bloquea cookies cross-site).
           accessToken: isNativeShell ? state.accessToken : null,
-          refreshToken: isNativeShell ? state.refreshToken : null,
+          refreshToken: persistRefresh ? state.refreshToken : null,
           rates: state.rates,
           activeRateKey: state.activeRateKey,
           ratesUpdatedAt: state.ratesUpdatedAt,
