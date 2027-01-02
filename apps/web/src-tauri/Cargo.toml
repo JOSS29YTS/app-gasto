@@ -1,6 +1,6 @@
 [package]
 name = "kambio"
-version = "1.1.0"
+version = "1.1.1"
 description = "Kambio — Finanzas Multi-Moneda (USD, USDT y Bs.)"
 authors = ["Kambio"]
 edition = "2021"

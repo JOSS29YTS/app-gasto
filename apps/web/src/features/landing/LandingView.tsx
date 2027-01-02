@@ -454,11 +454,11 @@ export function LandingView({ onOpenAuth, onStartOffline }: LandingViewProps) {
                   </div>
                 </div>
                 <a
-                  href="https://github.com/JOSS29YTS/app-gasto/releases/latest/download/Kambio_1.1.0_x64-setup.exe"
+                  href="https://github.com/JOSS29YTS/app-gasto/releases/latest/download/Kambio_1.1.1_x64-setup.exe"
                   className="inline-flex items-center justify-center gap-2 rounded-[10px] bg-[#F4F4F5] hover:bg-white py-2.5 px-4 text-xs font-medium text-[#111214] transition-colors"
                 >
                   <Download className="h-3.5 w-3.5" strokeWidth={1.75} />
-                  Descargar .exe (v1.1.0)
+                  Descargar .exe (v1.1.1)
                 </a>
               </div>
 
@@ -481,7 +481,7 @@ export function LandingView({ onOpenAuth, onStartOffline }: LandingViewProps) {
                   className="inline-flex items-center justify-center gap-2 rounded-[10px] bg-[#F4F4F5] hover:bg-white py-2.5 px-4 text-xs font-medium text-[#111214] transition-colors"
                 >
                   <Download className="h-3.5 w-3.5" strokeWidth={1.75} />
-                  Descargar .apk (v1.1.0)
+                  Descargar .apk (v1.1.1)
                 </a>
               </div>
 
